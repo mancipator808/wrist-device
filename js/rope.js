@@ -26,8 +26,8 @@ export class Line {
     if (!this.held) { this.age += dt; this.fade = Math.max(0, Math.min(1, (LIFE - this.age) / 1.2)); }
     if (this.held) this.rest = Math.max(this.rest, 0.05);
     const seg = (this.held ? Math.min(this.rest, dist(hand, anchor || this.end)) * 1.003 : this.rest * 1.06) / N, drag = 0.985;
-    for (let k = 0; k <= N; k++) { const p = this.p[k], q = this.q[k]; for (let i = 0; i < 3; i++) { const v = (p[i] - q[i]) * drag; q[i] = p[i]; p[i] += v; } p[1] -= G * dt * dt; }
-    for (let it = 0; it < 14; it++) {
+    for (let k = 0; k <= N; k++) { const p = this.p[k], q = this.q[k]; for (let i = 0; i < 3; i++) { const v = (p[i] - q[i]) * drag; q[i] = p[i]; p[i] += v; } p[1] -= G * (this.held ? 0.2 : 1) * dt * dt; }
+    for (let it = 0; it < (this.held ? 30 : 14); it++) {
       if (this.held) this.p[0] = [...hand]; if (tied) this.p[N] = [...(anchor || this.end)];
       for (let k = 0; k < N; k++) {
         const a = this.p[k], b = this.p[k + 1], d = dist(a, b) || 1e-6; if (d <= seg) continue;

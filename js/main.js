@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildLauncher } from './launcher.js';
 import { FireGesture } from './gesture.js';
 import { Line, Lantern } from './rope.js';
-import { LineBatch, Patches, lanternMesh } from './scenery.js';
+import { LineBatch, Patches, lanternMesh, gripPoints } from './scenery.js';
 import { Fx, sound } from './fx.js';
 import { Occluder, WristPose } from './hands.js';
 import { Room } from './room.js';
@@ -45,7 +45,7 @@ function fire(arm, dir) {
   fx.burst(o, dir, 26, { speed: 2.4, spread: 0.45, life: 0.28 }); fx.burst(o, dir, 8, { speed: 0.5, spread: 0.6, color: 0xbfd4e0, size: 0.009, life: 0.5, fall: -0.3 }); fx.ring(o, dir, 0.07, 0xffb060, 0.22); fx.flash(o, 0xffa050, 2.5);
   if (lines.length > 14) lines.shift();
 }
-function release(arm) { if (arm.line) { arm.line.release(); arm.line = null; sound.play('release', muzzleAt(arm)); } }
+function release(arm) { if (arm.line) { if (arm.line.hit?.target) arm.line.grip = null; arm.line.release(); arm.line = null; sound.play('release', muzzleAt(arm)); } }
 let combo = 0, lastBurst = -9, popAt = 0.38;
 // Reeled all the way in: the lantern bursts, and quick catches climb the scale.
 function burstLantern(l, arm) {
@@ -62,8 +62,8 @@ function simulate(dt) {
     if (target && !line.held && line.state === 'set') line.dropped = true;   // letting go frees the lantern
     const event = line.update(dt, hand ?? line.p[0], target ? target.at : null);
     line.vib = (line.vib || 0) * Math.exp(-dt * 5);
-    if (event === 'stick') { const at = new V3(...line.end), n = line.hit.normal; line.vib = 1; fx.burst(at, n, 34, { speed: 1.6, spread: 0.9 }); fx.ring(at, n, target ? 0.24 : 0.32, 0xffc890); fx.flash(at.clone().addScaledVector(n, 0.1), 0xffb070, 2);
-      if (target) { sound.play('snag', at); target.glow = 1; } else { sound.play('stick', at); patches.add2(line.end, line.hit.normal, line.held ? 0.11 : 0.24); } }
+    if (event === 'stick') { const at = new V3(...line.end), n = line.hit.normal; line.vib = 1; line.grip = target ? gripPoints(n, 0.085, 0.045) : gripPoints(n, 0.11); fx.burst(at, n, 34, { speed: 1.6, spread: 0.9 }); fx.ring(at, n, target ? 0.24 : 0.32, 0xffc890); fx.flash(at.clone().addScaledVector(n, 0.1), 0xffb070, 2);
+      if (target) { sound.play('snag', at); target.glow = 1; } else { sound.play('stick', at); patches.add2(line.end, line.hit.normal, line.held ? 0.2 : 0.32); } }
     if (event === 'miss') line.dropped = true;
   }
   lines = lines.filter((l) => !l.done);
