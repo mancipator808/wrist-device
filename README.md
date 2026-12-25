@@ -1,6 +1,6 @@
 # Bobbinjack
 
-A WebXR page for Quest 3 that puts an original line launcher on your wrists in passthrough. The model is built in code (`js/launcher.js`).
+A WebXR page for Quest 3 that puts an original line launcher on your wrists in passthrough. Three designs, all built in code: the Bobbinjack (`js/launcher.js`), Loomlight and Tincan Tangler (`js/designs.js`).
 
 - Fire: curl the middle and ring fingers, index and pinky out. Open the hand to let go.
 - Lines stick to walls and furniture (needs Space Setup in the Quest settings), the floor, or lanterns.
