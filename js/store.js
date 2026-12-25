@@ -1,5 +1,0 @@
-// Keeps the chosen files on this device only.
-const open = () => new Promise((ok, no) => { const r = indexedDB.open('wrist-device', 1); r.onupgradeneeded = () => r.result.createObjectStore('files'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-const run = async (mode, fn) => { const db = await open(); try { return await new Promise((ok, no) => { const r = fn(db.transaction('files', mode).objectStore('files')); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); } finally { db.close(); } };
-export const files = { get: (k) => run('readonly', (s) => s.get(k)).catch(() => undefined), set: (k, v) => run('readwrite', (s) => s.put(v, k)).catch(() => undefined), del: (k) => run('readwrite', (s) => s.delete(k)).catch(() => undefined) };
-export const prefs = { get(k, d) { try { return JSON.parse(localStorage.getItem('wd-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('wd-' + k, JSON.stringify(v)); } catch { /* fine without it */ } } };

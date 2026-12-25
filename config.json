@@ -1,9 +1,0 @@
-{
-  "title": "Petalwork Cuff",
-  "wrist": "left",
-  "activeSeconds": 12,
-  "model": null,
-  "fit": { "scale": 1, "rot": [0, 0, 0], "pos": [0, 0, 0] },
-  "parts": { "cover": [], "dial": [], "core": [] },
-  "icons": []
-}
