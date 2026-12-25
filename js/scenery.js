@@ -5,21 +5,23 @@ const MAX_LINES = 14, STRANDS = 3, UP = new THREE.Vector3(0, 1, 0);
 // Every line is three thin strands twisted together, drawn in one batch.
 export class LineBatch extends THREE.InstancedMesh {
   constructor() {
-    super(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x9fb8c8, emissiveIntensity: 0.55, roughness: 0.4 }), MAX_LINES * STRANDS * (POINTS - 1) * 2);
-    this.frustumCulled = false; this.d = new THREE.Object3D(); this.a = new THREE.Vector3(); this.b = new THREE.Vector3(); this.e = new THREE.Vector3(); this.s = new THREE.Vector3(); this.u = new THREE.Vector3();
+    super(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), MAX_LINES * STRANDS * (POINTS - 1) * 2);
+    this.frustumCulled = false; this.d = new THREE.Object3D(); this.a = new THREE.Vector3(); this.b = new THREE.Vector3(); this.e = new THREE.Vector3(); this.s = new THREE.Vector3(); this.u = new THREE.Vector3(); this.c = new THREE.Color(); this.hot = new THREE.Color(0xff8a2b); this.setColorAt(0, this.c);
   }
-  draw(lines) {
+  draw(lines, clock) {
     let n = 0; const { a, b, e, s, u, d } = this;
     const at = (line, out, t, strand) => {
       const N = POINTS - 1, f = Math.min(N - 1e-6, t * N), k = Math.floor(f), w = f - k, p = line.p[k], q = line.p[k + 1]; out.set(p[0] + (q[0] - p[0]) * w, p[1] + (q[1] - p[1]) * w, p[2] + (q[2] - p[2]) * w);
       e.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize(); s.crossVectors(e, Math.abs(e.y) > 0.95 ? this.s.set(1, 0, 0) : UP).normalize(); u.crossVectors(s, e);
-      const g = t * 26 + (strand * Math.PI * 2) / STRANDS; return out.addScaledVector(s, Math.cos(g) * 0.0013).addScaledVector(u, Math.sin(g) * 0.0013);
+      out.addScaledVector(s, Math.sin(Math.PI * t) * Math.sin(clock * 95 + t * 9) * 0.007 * (line.vib || 0)); const g = t * 26 + (strand * Math.PI * 2) / STRANDS; return out.addScaledVector(s, Math.cos(g) * 0.0013).addScaledVector(u, Math.sin(g) * 0.0013);
     };
     for (const line of lines.slice(-MAX_LINES)) for (let k = 0; k < STRANDS; k++) {
       const M = (POINTS - 1) * 2; at(line, a, 0, k);
-      for (let i = 1; i <= M; i++) { at(line, b, i / M, k); const len = a.distanceTo(b); d.position.copy(a).add(b).multiplyScalar(0.5); if (len > 1e-6) d.quaternion.setFromUnitVectors(UP, e.subVectors(b, a).divideScalar(len)); d.scale.set(0.0009 * line.fade, len, 0.0009 * line.fade); d.updateMatrix(); this.setMatrixAt(n++, d.matrix); a.copy(b); }
+      for (let i = 1; i <= M; i++) { at(line, b, i / M, k); const len = a.distanceTo(b); d.position.copy(a).add(b).multiplyScalar(0.5); if (len > 1e-6) d.quaternion.setFromUnitVectors(UP, e.subVectors(b, a).divideScalar(len)); d.scale.set(0.0009 * line.fade, len, 0.0009 * line.fade); d.updateMatrix(); this.setMatrixAt(n, d.matrix);
+        // Silk white, with a pulse running up the line and heat as it is pulled.
+        const u = i / M, off = ((clock * 1.5 - u + 40) % 1) - 0.5, pulse = line.held ? Math.exp(-off * off * 90) : 0, heat = Math.min(1, pulse * 0.75 + (line.tension || 0) * 0.85); this.c.setRGB(0.82, 0.9, 0.98).multiplyScalar(0.78 + 0.11 * k).lerp(this.hot, heat); this.setColorAt(n++, this.c); a.copy(b); }
     }
-    this.count = n; this.instanceMatrix.needsUpdate = true;
+    this.count = n; this.instanceMatrix.needsUpdate = true; this.instanceColor.needsUpdate = true;
   }
 }
 
@@ -43,7 +45,7 @@ export class Patches extends THREE.Group {
     if (this.children.length > 24) this.drop(this.children[0]);
   }
   drop(m) { m.material.dispose(); this.remove(m); }
-  animate(dt) { for (const m of [...this.children]) { const u = m.userData; u.age += dt; m.scale.setScalar(u.size * (1 - Math.exp(-u.age * 22))); m.material.opacity = Math.min(0.95, (12 - u.age) / 2); if (u.age > 12) this.drop(m); } }
+  animate(dt) { for (const m of [...this.children]) { const u = m.userData; u.age += dt; m.scale.setScalar(u.size * (1 - Math.exp(-u.age * 16) * Math.cos(u.age * 30))); m.material.opacity = Math.min(0.95, (12 - u.age) / 2); if (u.age > 12) this.drop(m); } }
 }
 
 export function lanternMesh(color) {
@@ -52,14 +54,3 @@ export function lanternMesh(color) {
   const wood = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.8 }), cap = new THREE.CylinderGeometry(0.034, 0.034, 0.01, 28), top = new THREE.Mesh(cap, wood), low = new THREE.Mesh(cap, wood); top.position.y = 0.088; low.position.y = -0.088;
   const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.06, 14), wood); tassel.position.y = -0.12; g.add(paper, top, low, tassel); return g;
 }
-
-let ctx;
-const noise = (len, from, to, gain) => {
-  const n = ctx.createBufferSource(), b = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; n.buffer = b;
-  const f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime; f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); n.connect(f).connect(g).connect(ctx.destination); n.start();
-};
-const pluck = (hz, len, gain) => { const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(hz * 0.6, t + len); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(ctx.destination); o.start(); o.stop(t + len); };
-export const sound = {
-  unlock() { try { ctx ??= new AudioContext(); ctx.resume(); } catch { /* optional */ } },
-  play(e) { if (!ctx) return; if (e === 'fire') { noise(0.2, 900, 5200, 0.5); pluck(420, 0.12, 0.12); } if (e === 'stick') { noise(0.07, 1400, 300, 0.4); pluck(180, 0.16, 0.2); } if (e === 'snag') pluck(660, 0.3, 0.2); if (e === 'release') noise(0.08, 3000, 1200, 0.12); },
-};

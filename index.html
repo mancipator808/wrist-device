@@ -3,25 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dewline</title>
+<title>Bobbinjack</title>
 <link rel="icon" href="data:,">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 <style>
-:root{--ground:#0f5a5e;--deep:#0a4347;--ivory:#fff6df;--copper:#f6cf6b}
+:root{--ground:#2c3336;--deep:#1e2426;--ivory:#fff6df;--copper:#f0954a}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--ground);color:var(--ivory);font:17px/1.5 Outfit,"Trebuchet MS",system-ui,sans-serif}
 main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);min-height:100vh}
-#stage{position:sticky;top:0;height:100vh;touch-action:none;background:#f6cf6b;cursor:crosshair}
+#stage{position:sticky;top:0;height:100vh;touch-action:none;background:#39434a;cursor:crosshair}
 #stage canvas{display:block;width:100%;height:100%}
 section.panel{padding:clamp(20px,4vw,52px);display:grid;gap:22px;align-content:center}
 h1{font-size:clamp(34px,4.6vw,52px);line-height:1.05;margin:0}h2{font-size:20px;margin:0 0 6px}p{margin:0;max-width:58ch}
 button,.file,select,input{font:inherit;color:inherit}
 button,.file{min-height:46px;padding:9px 20px;border:2px solid var(--copper);border-radius:23px;background:transparent;cursor:pointer;display:inline-block}
-button.main{background:var(--copper);color:#12343a;font-weight:600}
+button.main{background:var(--copper);color:#1e2426;font-weight:600}
 button:disabled{opacity:.45;cursor:default}
 button:focus-visible,.file:focus-within,select:focus-visible,input:focus-visible{outline:3px solid var(--ivory);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-#status{min-height:1.5em;color:#fbe3a6}
+#status{min-height:1.5em;color:#ffd2ab}
 select{background:var(--deep);border:1px solid var(--copper);border-radius:10px;min-height:44px;padding:6px;width:100%}input[type=range]{accent-color:var(--copper);min-height:44px;width:100%}
 @media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#stage{position:relative;height:58vh}}
 </style>
@@ -30,13 +30,14 @@ select{background:var(--deep);border:1px solid var(--copper);border-radius:10px;
 <main>
   <div id="stage"></div>
   <section class="panel">
-    <h1>Dewline</h1>
-    <p>A silk launcher for your wrists. Curl your middle and ring fingers, keeping the others out, to throw a line. Open your hand to let go.</p>
+    <h1>Bobbinjack</h1>
+    <p>A line launcher for your wrists. Curl your middle and ring fingers, keeping the others out, to throw a line. Open your hand to let go.</p>
     <div class="row"><button id="enter" class="main" disabled>Wear it</button><button id="fit" disabled>Adjust the fit</button><button id="resetfit">Reset fit</button></div>
     <label class="row">Wear on<select id="wrist" style="width:auto"><option value="both">Both wrists</option><option value="left">Left wrist</option><option value="right">Right wrist</option></select></label>
+    <label class="row">Room light<select id="mood" style="width:auto"><option value="0">Normal</option><option value="0.35">Dimmed</option><option value="0.65">Dark</option></select></label>
     <p id="status" role="status">Loading…</p>
-    <div><h2>Try it here</h2><p>Press a lantern or the wall. Keep holding to reel a lantern in.</p><button id="shoot" style="margin-top:10px">Throw a line</button></div>
-    <div><h2>In the headset</h2><p>Put the controllers down. A coral ring shows where the line will land. Hold on to a lantern and pull your hand back to yank it. Lines stick to your real walls and furniture once Space Setup is done in the Quest settings.</p></div>
+    <div><h2>Try it here</h2><p>Press a lantern or the wall. Keep holding to reel a lantern in until it bursts.</p><button id="shoot" style="margin-top:10px">Throw a line</button></div>
+    <div><h2>In the headset</h2><p>Put the controllers down. An orange ring shows where the line will land. Snag a lantern and pull your hand back until it bursts, and catch several quickly to climb the scale. Pull too hard on a wall and the line snaps. Lines stick to your real walls and furniture once Space Setup is done in the Quest settings.</p></div>
   </section>
 </main>
 <script type="module" src="./js/main.js"></script>
