@@ -46,6 +46,11 @@ export const sound = {
     if (e === 'snag') { tone(o, 'triangle', 520, 780, 0.12, 0.4); tone(o, 'sine', 780, 776, 0.5, 0.25, 0.08); }
     if (e === 'burst') { const f = 392 * 2 ** (SCALE[n % SCALE.length] / 12); tone(o, 'triangle', f, f, 0.7, 0.45); tone(o, 'sine', f * 2, f * 2, 0.9, 0.25, 0.05); tone(o, 'sine', f * 3, f * 3, 0.6, 0.1, 0.1); noise(o, 0.35, 900, 7000, 0.45); tone(o, 'sine', 110, 50, 0.2, 0.7); }
     if (e === 'snap') { noise(o, 0.09, 5200, 900, 1.1, 0.7); tone(o, 'sawtooth', 640, 120, 0.22, 0.2); }
+    if (e === 'dry') { tone(o, 'square', 900, 500, 0.03, 0.25); tone(o, 'square', 700, 420, 0.03, 0.2, 0.07); }
+    if (e === 'eject') { noise(o, 0.4, 7000, 2400, 0.55, 0.8); tone(o, 'triangle', 1300 * r, 900, 0.09, 0.3); }
+    if (e === 'clink') { tone(o, 'triangle', 2300 * r, 2200, 0.16, 0.2); tone(o, 'sine', 3700 * r, 3600, 0.1, 0.1); }
+    if (e === 'grab') tone(o, 'triangle', 760 * r, 1050, 0.06, 0.3);
+    if (e === 'insert') { tone(o, 'square', 240, 90, 0.07, 0.5); noise(o, 0.05, 3000, 900, 0.9); tone(o, 'square', 1500, 1100, 0.025, 0.3, 0.1); noise(o, 0.25, 700, 4200, 0.35, 1.4, 0.12); tone(o, 'sawtooth', 110, 330, 0.35, 0.12, 0.12); }
     if (e === 'release') noise(o, 0.1, 3400, 1300, 0.2);
     if (e === 'click') tone(o, 'square', 2100 * r, 1400, 0.012, 0.045);
     if (e === 'boot') { tone(o, 'sawtooth', 70, 240, 0.7, 0.12); [0, 1, 2].forEach((k) => tone(o, 'triangle', 294 * 2 ** (SCALE[k * 2] / 12), 294 * 2 ** (SCALE[k * 2] / 12), 0.35, 0.22, 0.35 + k * 0.12)); noise(o, 0.12, 2400, 600, 0.5, 1, 0.75); }

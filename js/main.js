@@ -5,6 +5,8 @@ import { FireGesture } from './gesture.js';
 import { Line, Lantern } from './rope.js';
 import { LineBatch, Patches, lanternMesh, gripPoints } from './scenery.js';
 import { Fx, sound } from './fx.js';
+import { Magazine, Loader, SHOTS } from './reload.js';
+import { Belt, Shells } from './cartridges.js';
 import { Occluder, WristPose } from './hands.js';
 import { Room } from './room.js';
 
@@ -14,17 +16,18 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); rend
 renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); $('stage').prepend(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 0.01, 30), pm = new THREE.PMREMGenerator(renderer);
 scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(0.5, 2, 1); scene.add(sun);
-const V3 = THREE.Vector3, room = new Room(), batch = new LineBatch(), patches = new Patches(), fx = new Fx(); scene.add(room, batch, patches, fx);
+const model = buildLauncher(); const V3 = THREE.Vector3, room = new Room(), batch = new LineBatch(), patches = new Patches(), fx = new Fx(); scene.add(room, batch, patches, fx);
+const cartridge = () => { const g = new THREE.Group().add(model.getObjectByName('cartridge').clone(true)); g.children[0].position.set(0, 0, 0); g.children[0].visible = true; return g; };
 // Darkens the real room a little so the glow stands out.
 const dim = new THREE.Mesh(new THREE.SphereGeometry(12, 24, 16), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, side: THREE.BackSide, depthWrite: false })); dim.renderOrder = -20; dim.visible = false; scene.add(dim);
 const FIT = { p: [0, 0.002, 0.045], q: [0, 0, 0, 1] }, one = new V3(1, 1, 1);
 
-const model = buildLauncher(), arms = {};
+const arms = {}, belt = new Belt(cartridge), shells = new Shells(cartridge, (at) => sound.play('clink', at)); scene.add(belt, shells);
 for (const side of ['left', 'right']) {
   const mount = new THREE.Group(), launcher = side === 'left' ? model : model.clone(true); launcher.getObjectByName('lamp').material = launcher.getObjectByName('lamp').material.clone(); mount.add(launcher); mount.visible = false; scene.add(mount);
   const occ = new Occluder(); occ.visible = false; scene.add(occ);
   const dot = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.016, 28), new THREE.MeshBasicMaterial({ color: 0xe8792a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); dot.visible = false; scene.add(dot);
-  arms[side] = { side, mount, occ, dot, spool: launcher.getObjectByName('spool'), silk: launcher.getObjectByName('silk'), nozzle: launcher.getObjectByName('nozzle'), muzzle: launcher.getObjectByName('muzzle'), needle: launcher.getObjectByName('needle'), lamp: launcher.getObjectByName('lamp').material, body: launcher, boot: 1, tick: 0, was: null, nozzleZ: launcher.getObjectByName('nozzle').position.z, pose: new WristPose(), gesture: new FireGesture(), aim: new V3(0, 0, -1), line: null, kick: 0, spin: 0, silkLeft: 1, fit: prefs.get('fit-' + side, FIT), carry: null };
+  arms[side] = { side, mount, occ, dot, spool: launcher.getObjectByName('spool'), silk: launcher.getObjectByName('silk'), nozzle: launcher.getObjectByName('nozzle'), muzzle: launcher.getObjectByName('muzzle'), needle: launcher.getObjectByName('needle'), lamp: launcher.getObjectByName('lamp').material, body: launcher, boot: 1, tick: 0, flip: side === 'left' ? -1 : 1, bottle: launcher.getObjectByName('cartridge'), home: launcher.getObjectByName('cartridge').position.clone(), mag: new Magazine(), loader: new Loader(), carry3: null, slide: 0, warn: 0, was: null, nozzleZ: launcher.getObjectByName('nozzle').position.z, pose: new WristPose(), gesture: new FireGesture(), aim: new V3(0, 0, -1), line: null, kick: 0, spin: 0, silkLeft: 1, fit: prefs.get('fit-' + side, FIT), carry: null };
 }
 let lanterns = [], lines = [], fitting = false, clock = 0; const hands = {};
 const COLORS = [0xf2704f, 0xf6c445, 0x2fa7a0, 0xf59ab0, 0xf6c445, 0xf2704f];
@@ -40,12 +43,27 @@ function findHit(origin, dir) {
 }
 const muzzleAt = (arm) => { arm.mount.updateMatrixWorld(true); return arm.muzzle.getWorldPosition(new V3()); };
 function fire(arm, dir) {
-  if (arm.silkLeft < 0.12) return; const o = muzzleAt(arm); arm.line?.release();
-  arm.line = new Line(o.toArray(), dir.toArray(), findHit(o, dir)); arm.line.arm = arm; arm.line.floor = true; lines.push(arm.line); arm.kick = 1; arm.silkLeft = Math.max(0.05, arm.silkLeft - 0.13); sound.play('fire', o);
+  const o = muzzleAt(arm); if (arm.loader.held) return; if (!arm.mag.fire()) { arm.warn = 1; sound.play('dry', o); return; } arm.line?.release();
+  arm.line = new Line(o.toArray(), dir.toArray(), findHit(o, dir)); arm.line.arm = arm; arm.line.floor = true; lines.push(arm.line); arm.kick = 1; sound.play('fire', o);
   fx.burst(o, dir, 26, { speed: 2.4, spread: 0.45, life: 0.28 }); fx.burst(o, dir, 8, { speed: 0.5, spread: 0.6, color: 0xbfd4e0, size: 0.009, life: 0.5, fall: -0.3 }); fx.ring(o, dir, 0.07, 0xffb060, 0.22); fx.flash(o, 0xffa050, 2.5);
   if (lines.length > 14) lines.shift();
 }
 function release(arm) { if (arm.line) { if (arm.line.hit?.target) arm.line.grip = null; arm.line.release(); arm.line = null; sound.play('release', muzzleAt(arm)); } }
+// Cartridges: slot position in the room, popping one out, and clicking one in.
+const slotAt = (arm) => { arm.mount.updateMatrixWorld(true); return arm.body.localToWorld(arm.home.clone()); };
+function eject(arm) {
+  const at = slotAt(arm), q = arm.mount.getWorldQuaternion(new THREE.Quaternion()), out = new V3(-0.8 * arm.flip, 0.75, 0.2).applyQuaternion(q); if (arm.mag.loaded) arm.mag.take();
+  shells.toss(at, q, out.multiplyScalar(1.1)); sound.play('eject', at); fx.burst(at, out.clone().normalize(), 16, { speed: 0.6, spread: 0.6, color: 0xbfd4e0, size: 0.007, life: 0.45, fall: -0.2 });
+}
+function loaded(arm) { const at = slotAt(arm); arm.slide = 1; arm.warn = 0; arm.kick = 0.5; sound.play('insert', at); fx.burst(at, new V3(0, 0.6, 0), 22, { speed: 1, spread: 0.8 }); fx.ring(at, new V3(0, 1, 0).applyQuaternion(arm.mount.quaternion), 0.07, 0xffb060, 0.3); fx.flash(at, 0xffa050, 1.5); }
+function handleCartridges(arm, index, thumb, other) {
+  const L = arm.loader, slot = other.mount.visible ? { at: slotAt(other).toArray(), mag: other.mag } : null, e = L.update(index?.toArray(), thumb?.toArray(), belt.spares(), slot);
+  if (e === 'grab') { belt.take(L.from); sound.play('grab', index); } if (e === 'pull') sound.play('eject', index);
+  if (e === 'insert') { if (L.swapped) shells.toss(slotAt(other), other.mount.quaternion, new V3(-0.7 * other.flip, 0.8, 0.2).applyQuaternion(other.mount.quaternion)); loaded(other); }
+  if (e === 'drop') shells.toss(arm.carry3.position, arm.carry3.quaternion, new V3(0, -0.2, 0), 1.6);
+  if (!arm.carry3) { arm.carry3 = cartridge(); arm.carry3.scale.setScalar(1.6); scene.add(arm.carry3); } arm.carry3.visible = !!L.held;
+  if (L.held && L.at) { arm.carry3.position.set(...L.at); const near = slot ? THREE.MathUtils.clamp(1.6 - new V3(...L.at).distanceTo(new V3(...slot.at)) / 0.1, 0, 1) : 0; arm.carry3.quaternion.copy(hands[arm.side]?.joints.wrist.quaternion ?? arm.carry3.quaternion).slerp(other.mount.quaternion, near); }
+}
 let combo = 0, lastBurst = -9, popAt = 0.38;
 // Reeled all the way in: the lantern bursts, and quick catches climb the scale.
 function burstLantern(l, arm) {
@@ -82,13 +100,15 @@ function simulate(dt) {
       line.tension = (line.tension || 0) + (pull - (line.tension || 0)) * (1 - Math.exp(-dt * 16)); line.vib = Math.max(line.vib || 0, line.tension * 0.35);
     }
     sound.tension(arm.side, pull);
-    arm.boot = Math.min(1, arm.boot + dt / 0.9); const b = arm.boot, pop = b >= 1 ? 1 : 1 - (1 - b) ** 3 * Math.cos(b * 9); arm.body.scale.setScalar(Math.max(0.01, pop)); if (b < 1) arm.spin += dt * 40 * (1 - b);
+    arm.boot = Math.min(1, arm.boot + dt / 0.9); const b = arm.boot, pop = b >= 1 ? 1 : 1 - (1 - b) ** 3 * Math.cos(b * 9); arm.body.scale.set(arm.flip, 1, 1).multiplyScalar(Math.max(0.01, pop)); if (b < 1) arm.spin += dt * 40 * (1 - b);
     arm.lamp.emissiveIntensity = 0.5 + 1.3 * arm.silkLeft + arm.kick * 7 + pull * 5 + (1 - b) * 6 * Math.abs(Math.sin(b * 12)); const click = Math.floor(arm.spin / 1.1); if (click !== arm.tick) { arm.tick = click; if (arm.mount.visible) sound.play('click', arm.mount.position); }
-    arm.kick *= Math.exp(-dt * 11); const flying = arm.line?.state === 'flying'; arm.spin += (flying ? 45 : arm.silkLeft < 1 && !arm.line ? -6 : 0) * dt; arm.spool.rotation.x = -arm.spin;
-    if (!arm.line) arm.silkLeft = Math.min(1, arm.silkLeft + dt * 0.3); const s = 0.55 + 0.45 * arm.silkLeft; arm.silk.scale.set(1, s, s); arm.nozzle.position.z = arm.nozzleZ + arm.kick * 0.005;   // recoil
+    arm.kick *= Math.exp(-dt * 11); const flying = arm.line?.state === 'flying'; arm.spin += (flying ? 45 : arm.slide > 0.02 ? -30 : 0) * dt; arm.spool.rotation.x = -arm.spin;
+    if (arm.mag.loaded && arm.mag.shots < 1 && !arm.line && arm.mount.visible) { arm.spent = (arm.spent || 0) + dt; if (arm.spent > 0.25) { eject(arm); arm.spent = 0; } }
+    arm.silkLeft += (arm.mag.shots / SHOTS - arm.silkLeft) * (1 - Math.exp(-dt * 6)); arm.bottle.visible = arm.mag.loaded; arm.slide *= Math.exp(-dt * 13); arm.bottle.position.copy(arm.home); arm.bottle.position.x -= arm.slide * 0.022; arm.bottle.position.y += arm.slide * 0.008;
+    arm.warn *= Math.exp(-dt * 4); arm.lamp.emissive.set(arm.mag.empty ? 0xff2a18 : 0xff7a1f); if (arm.mag.empty) arm.lamp.emissiveIntensity = 1.2 + 1.2 * Math.sin(clock * 5) + arm.warn * 5; const s = 0.55 + 0.45 * arm.silkLeft; arm.silk.scale.set(1, s, s); arm.nozzle.position.z = arm.nozzleZ + arm.kick * 0.005;   // recoil
     arm.needle.rotation.y += ((b < 0.6 ? -2.2 : 2.2 - 4.4 * arm.silkLeft) - arm.needle.rotation.y) * (1 - Math.exp(-dt * 8));   // gauge shows line left
   }
-  patches.animate(dt); fx.animate(dt); batch.draw(lines, clock);
+  patches.animate(dt); fx.animate(dt); shells.animate(dt); belt.animate(dt, clock, Object.values(arms).some((a) => a.mount.visible && a.mag.empty)); batch.draw(lines, clock);
 }
 
 /* ---------- headset ---------- */
@@ -106,6 +126,7 @@ function headset(now, dt, frame) {
   if (frame) room.update(frame, renderer.xr.getReferenceSpace());
   const head = renderer.xr.getCamera(), hp = new V3().setFromMatrixPosition(head.matrixWorld), fwd = new V3(0, 0, -1).transformDirection(head.matrixWorld); started ||= now; sound.listen(hp, fwd); dim.position.copy(hp); dim.visible = true; dim.material.opacity += ((fitting ? 0 : +$('mood').value) - dim.material.opacity) * (1 - Math.exp(-dt * 2));
   if (!placed && !fitting && now - started > 700 && hp.lengthSq() > 0) { placed = true; const y = Math.max(0.9, hp.y); hangLanterns(hp, Math.atan2(-fwd.x, -fwd.z), [[-0.75, 1.7, y - 0.1], [-0.35, 2.1, y + 0.25], [0, 1.8, y - 0.35], [0.35, 2.1, y + 0.1], [0.75, 1.7, y - 0.2]]); }
+  belt.visible = !fitting; belt.follow(dt, hp, fwd); if (!fitting) for (const arm of Object.values(arms)) handleCartridges(arm, joint(hands[arm.side], 'index-finger-tip'), joint(hands[arm.side], 'thumb-tip'), arms[arm.side === 'left' ? 'right' : 'left']);
   for (const arm of Object.values(arms)) {
     const h = hands[arm.side], on = wearing(arm.side), held = arm.pose.update(now, dt, h?.joints?.wrist) && on; arm.mount.visible = held; arm.occ.visible = true; arm.occ.update(h, held, held ? arm.pose : null); arm.dot.visible = false;
     if (!held) { release(arm); arm.was = null; continue; }
@@ -123,7 +144,7 @@ async function start(fit) {
   sound.unlock(); fitting = fit;
   try {
     const session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local-floor', 'hand-tracking'], optionalFeatures: ['plane-detection', 'mesh-detection'] });
-    stopPreview(); popAt = 0.38; dim.material.opacity = 0; for (const a of Object.values(arms)) a.was = null; placed = false; started = 0; session.addEventListener('end', () => { room.clear2(); preview(); say('Welcome back.'); }); await renderer.xr.setSession(session); say(fit ? 'Pinch a launcher with your other hand to move it.' : 'Running in the headset.');
+    stopPreview(); popAt = 0.38; dim.material.opacity = 0; for (const a of Object.values(arms)) { a.was = null; a.mag.insert(SHOTS); } belt.reset(); placed = false; started = 0; session.addEventListener('end', () => { room.clear2(); preview(); say('Welcome back.'); }); await renderer.xr.setSession(session); say(fit ? 'Pinch a launcher with your other hand to move it.' : 'Running in the headset.');
   } catch (e) { say(`The headset did not start: ${e.message} Check that hand tracking is on in the Quest settings and allowed for this site.`); }
 }
 $('enter').onclick = () => start(false); $('fit').onclick = () => start(true); $('resetfit').onclick = () => { for (const a of Object.values(arms)) { a.fit = FIT; prefs.set('fit-' + a.side, FIT); } say('Fit reset.'); };
@@ -135,7 +156,7 @@ const demo = arms.right, wall = new THREE.Group(); scene.add(wall); let down = f
 wall.add(new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshStandardMaterial({ color: 0x39434a, roughness: 1 }))); wall.children[0].position.set(0, 1.5, -2.2);
 const arm3 = new THREE.Mesh(new THREE.CapsuleGeometry(1, 6, 12, 48).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc9b8a4, roughness: 0.95 })); arm3.scale.set(0.0302, 0.0238, 0.03); arm3.position.z = 0.05;
 function preview() {
-  popAt = 0.72; dim.visible = false; sound.listen(new V3(0, 1.4, 0), new V3(0, 0, -1)); demo.boot = 0; lines = []; for (const a of Object.values(arms)) { a.line = null; a.mount.visible = a === demo; a.occ.visible = a.dot.visible = false; }
+  popAt = 0.72; dim.visible = false; sound.listen(new V3(0, 1.4, 0), new V3(0, 0, -1)); demo.boot = 0; lines = []; for (const a of Object.values(arms)) { a.line = null; a.mount.visible = a === demo; a.occ.visible = a.dot.visible = false; a.mag.insert(SHOTS); a.loader.held = null; if (a.carry3) a.carry3.visible = false; } belt.visible = false;
   wall.visible = true; demo.mount.add(arm3); demo.mount.position.set(0.1, 1.16, -0.45); demo.mount.quaternion.setFromEuler(new THREE.Euler(0.12, 0.22, 0)); camera.position.set(0, 1.4, 0); camera.lookAt(0, 1.33, -1);
   hangLanterns(new V3(0, 0, 0), 0, [[0.32, 1.5, 1.62], [-0.02, 1.7, 1.75], [-0.3, 1.45, 1.5]]); resize();
 }
@@ -146,9 +167,10 @@ function shootAt(x, y) {
   demo.mount.lookAt(demo.mount.position.clone().multiplyScalar(2).sub(to)); const o = muzzleAt(demo), dir = to.clone().sub(o).normalize(), saved = room.hit; room.hit = () => { const t = (-2.2 - o.z) / dir.z; return { distance: t, point: o.clone().addScaledVector(dir, t), normal: new V3(0, 0, 1) }; }; fire(demo, dir); room.hit = saved; if (demo.line) demo.line.reel = 1.1;
 }
 const cv = renderer.domElement; cv.onpointerdown = (e) => { if (renderer.xr.isPresenting) return; sound.unlock(); down = true; cv.setPointerCapture(e.pointerId); shootAt(e.clientX, e.clientY); }; cv.onpointerup = cv.onpointercancel = () => { if (down) release(demo); down = false; };
+$('reload').onclick = () => { sound.unlock(); if (renderer.xr.isPresenting) return; release(demo); if (demo.mag.loaded) eject(demo); demo.spent = 0; setTimeout(() => { if (!renderer.xr.isPresenting) { demo.mag.insert(SHOTS); loaded(demo); } }, 550); };
 $('shoot').onclick = () => { sound.unlock(); const r = cv.getBoundingClientRect(), up = lanterns.filter((l) => !l.away), v = new V3(...(up[(Math.random() * up.length) | 0] ?? { at: [0, 1.7, -2] }).at).project(camera); shootAt(r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height); setTimeout(() => release(demo), 1500); };
 function resize() { if (renderer.xr.isPresenting) return; const { clientWidth: w, clientHeight: h } = $('stage'); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 56 : 44; camera.updateProjectionMatrix(); } new ResizeObserver(resize).observe($('stage'));
 
 let last = 0; renderer.setAnimationLoop((time, frame) => { const dt = Math.min(0.033, (time - last) / 1000 || 0.016); last = time; if (renderer.xr.isPresenting) headset(performance.now(), dt, frame); simulate(dt); renderer.render(scene, camera); });
 preview(); const ar = await navigator.xr?.isSessionSupported('immersive-ar').catch(() => false); $('enter').disabled = $('fit').disabled = !ar; say(ar ? 'Ready.' : 'This is a preview. Open this page in the Quest browser to wear it.');
-if (new URLSearchParams(location.search).has('debug')) window.app = { arms, hands, room, get lines() { return lines; }, get lanterns() { return lanterns; }, renderer };
+if (new URLSearchParams(location.search).has('debug')) window.app = { belt, shells, V3, arms, hands, room, get lines() { return lines; }, get lanterns() { return lanterns; }, renderer };

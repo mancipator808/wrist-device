@@ -56,7 +56,9 @@ export function buildLauncher() {
   const guard = []; for (let i = 0; i <= 12; i++) { const a = 0.5 + (i / 12) * 2.1; guard.push(V(0.0158, 0.0368 + Math.sin(a) * 0.0086, 0.004 + Math.cos(a) * 0.0086)); } tube(guard, 0.0006, dark);
 
   // Slim pressure bottle faired into the other side.
-  put(new THREE.CapsuleGeometry(0.0036, 0.025, 10, 28).rotateX(Math.PI / 2), copper, -0.0172, 0.0328, 0.004);
+  // It is the cartridge: the clamps stay behind when it comes out.
+  const bottle = new THREE.Group(); bottle.name = 'cartridge'; bottle.position.set(-0.0172, 0.0328, 0.004); root.add(bottle);
+  put(new THREE.CapsuleGeometry(0.0036, 0.025, 10, 28).rotateX(Math.PI / 2), copper, 0, 0, 0, bottle); put(rod(0.00372, 0.0055, 'z', 28), white, 0, 0, 0.001, bottle); put(hex(0.0024, 0.0022, 'z'), brass, 0, 0, 0.0166, bottle);
   for (const z of [-0.0055, 0.0135]) put(new THREE.TorusGeometry(0.0038, 0.0006, 8, 32).scale(1, 1, 2.4), steel, -0.0172, 0.0328, z);
   put(hex(0.0021, 0.0034, 'z'), brass, -0.0172, 0.0328, -0.0132); tube([V(-0.0172, 0.0328, -0.0148), V(-0.0165, 0.0333, -0.0195), V(-0.0122, 0.0338, -0.0215), V(-0.0068, 0.0338, -0.0212)], 0.0011, rubber);
 
