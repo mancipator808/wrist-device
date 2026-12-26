@@ -3,8 +3,8 @@ const SPARES = 4;
 
 // A belt of spare cartridges that hangs at the waist and turns with the wearer.
 export class Belt extends THREE.Group {
-  constructor(make, glow = 0xff7a1f) {
-    super(); this.visible = false; this.yaw = null; const leather = new THREE.MeshStandardMaterial({ color: 0x5b3b25, roughness: 0.9 }), steel = new THREE.MeshStandardMaterial({ color: 0x9aa0a3, roughness: 0.4, metalness: 1 });
+  constructor(make, glow = 0xff7a1f, neon = false) {
+    super(); this.visible = false; this.yaw = null; const leather = new THREE.MeshStandardMaterial({ color: neon ? 0x0d0818 : 0x5b3b25, roughness: neon ? 0.2 : 0.9 }), steel = new THREE.MeshStandardMaterial({ color: 0x9aa0a3, roughness: 0.4, metalness: 1 });
     this.glow = new THREE.MeshStandardMaterial({ color: 0x3a1a08, emissive: glow, emissiveIntensity: 0.6 });
     const arc = (r, h, mat, y, t) => { const s = new THREE.Shape(); s.absarc(0, 0, r + t, Math.PI * 0.27, Math.PI * 0.73); s.absarc(0, 0, r, Math.PI * 0.73, Math.PI * 0.27, true); const m = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 40 }).rotateX(-Math.PI / 2), mat); m.position.y = y; this.add(m); };
     arc(0.3, 0.042, leather, -0.021, 0.004); arc(0.3045, 0.0025, this.glow, 0.0135, 0.0004); arc(0.3045, 0.0025, this.glow, -0.016, 0.0004);

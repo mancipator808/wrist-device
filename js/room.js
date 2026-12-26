@@ -1,7 +1,7 @@
 // Turns the headset's saved room (planes and meshes) into invisible surfaces to hit.
 import * as THREE from 'three';
 export class Room extends THREE.Group {
-  constructor() { super(); this.known = new Map(); this.mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); this.visible = false; this.ray = new THREE.Raycaster(); }
+  constructor() { super(); this.known = new Map(); this.mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); this.visible = false; this.floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), this.mat); this.floor.position.y = 0.002; this.add(this.floor); this.ray = new THREE.Raycaster(); }
   update(frame, space) {
     const seen = new Set();
     const take = (item, poseSpace, build) => {
@@ -14,6 +14,8 @@ export class Room extends THREE.Group {
     for (const k of [...this.known.keys()]) if (!seen.has(k)) this.forget(k);
   }
   forget(k) { const e = this.known.get(k); this.remove(e.mesh); e.mesh.geometry.dispose(); this.known.delete(k); }
+  // Shows the surfaces with the given material, or hides them again.
+  paint(mat) { this.visible = !!mat; this.mat = mat ?? new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); for (const c of this.children) c.material = this.mat; }
   clear2() { for (const k of [...this.known.keys()]) this.forget(k); }
   // Nearest surface, or the floor when the room has not been scanned.
   hit(origin, dir, far = 9) {

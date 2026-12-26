@@ -8,13 +8,13 @@ const PER_LINE = (CORE + LOOSE) * M + LOOSE * M + FAN * 6, vecs = (n) => Array.f
 export class LineBatch extends THREE.InstancedMesh {
   constructor() {
     super(new THREE.CylinderGeometry(1, 1, 1, 4, 1, true), new THREE.MeshBasicMaterial({ toneMapped: false }), MAX_LINES * PER_LINE);
-    this.frustumCulled = false; this.d = new THREE.Object3D(); this.e = new THREE.Vector3(); this.c = new THREE.Color(); this.hot = new THREE.Color(0xff8a2b); this.n = 0;
+    this.frustumCulled = false; this.d = new THREE.Object3D(); this.e = new THREE.Vector3(); this.c = new THREE.Color(); this.hot = new THREE.Color(0xff8a2b); this.base = new THREE.Color(0.9, 0.95, 1); this.pulse = new THREE.Color(); this.neon = false; this.n = 0;
     this.mid = vecs(M + 1); this.s = vecs(M + 1); this.u = vecs(M + 1); this.threads = Array.from({ length: CORE + LOOSE }, () => vecs(M + 1)); this.fan = Array.from({ length: FAN }, () => vecs(4)); this.setColorAt(0, this.c);
   }
   thread(a, b, r, shade, heat) {
     const { d, e } = this, len = a.distanceTo(b); if (len < 1e-5) return;
     d.position.copy(a).add(b).multiplyScalar(0.5); d.quaternion.setFromUnitVectors(UP, e.subVectors(b, a).divideScalar(len)); d.scale.set(r, len, r); d.updateMatrix(); this.setMatrixAt(this.n, d.matrix);
-    this.setColorAt(this.n++, this.c.setRGB(0.9, 0.95, 1).multiplyScalar(shade).lerp(this.hot, heat));
+    this.setColorAt(this.n++, this.c.copy(this.base).multiplyScalar(shade).lerp(this.pulse, this.beat || 0).lerp(this.hot, heat));
   }
   draw(lines, clock) {
     this.n = 0; const { mid, s, u, threads, fan } = this, N = POINTS - 1;
@@ -29,7 +29,7 @@ export class LineBatch extends THREE.InstancedMesh {
           threads[j][i].copy(mid[i]).addScaledVector(s[i], Math.cos(g) * r).addScaledVector(u[i], Math.sin(g) * r);
         }
       }
-      for (let j = 0; j < CORE + LOOSE; j++) for (let i = 0; i < M; i++) this.thread(threads[j][i], threads[j][i + 1], (j < CORE ? 0.0008 : 0.00042) * f, j < CORE ? 0.95 : 0.78, heat);
+      for (let j = 0; j < CORE + LOOSE; j++) for (let i = 0; i < M; i++, this.beat = 0) { if (this.neon) { const off = ((clock * 1.8 - i / M + 40) % 0.5) - 0.25; this.beat = Math.exp(-off * off * 260); } this.thread(threads[j][i], threads[j][i + 1], (j < CORE ? 0.0008 : 0.00042) * f * (1 + (this.beat || 0) * 0.8), j < CORE ? 0.95 : 0.78, heat); }
       for (let j = 0; j < LOOSE; j++) for (let i = 1; i < M; i++) { const A = threads[CORE + j][i], B = i % 2 ? threads[CORE + ((j + 1) % LOOSE)][i + 1] : threads[j][i]; this.thread(A, B, 0.0003 * f, 0.7, heat); }
       if (line.grip) {
         const at = M - Math.max(1, Math.min(6, Math.round((0.2 / line.total) * M))), end = mid[M];
@@ -67,8 +67,9 @@ function patchGeometry(seed) {
 }
 const PATCHES = [11, 57, 203].map(patchGeometry);
 export class Patches extends THREE.Group {
+  constructor() { super(); this.color = 0xf6fbff; this.neon = false; }
   add2(point, normal, size) {
-    const m = new THREE.Mesh(PATCHES[(Math.random() * 3) | 0], new THREE.MeshBasicMaterial({ color: 0xf6fbff, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
+    const m = new THREE.Mesh(PATCHES[(Math.random() * 3) | 0], new THREE.MeshBasicMaterial({ color: this.color, toneMapped: !this.neon, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
     m.position.set(...point).addScaledVector(normal, 0.004); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.random() * 6)); m.userData = { age: 0, size }; this.add(m);
     if (this.children.length > 24) this.drop(this.children[0]);
   }

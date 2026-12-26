@@ -5,6 +5,7 @@ import { buildLoomlight, buildTincan } from './designs.js';
 import { FireGesture } from './gesture.js';
 import { Line, Lantern } from './rope.js';
 import { LineBatch, Patches, lanternMesh, gripPoints } from './scenery.js';
+import { buildGlasswire, crystal, Ripple, CRYSTAL_COLORS, PINK, LIME, VIOLET } from './neon.js';
 import { Fx, sound } from './fx.js';
 import { Magazine, Loader, SHOTS } from './reload.js';
 import { Belt, Shells } from './cartridges.js';
@@ -17,13 +18,13 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); rend
 renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); $('stage').prepend(renderer.domElement);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 0.01, 30), pm = new THREE.PMREMGenerator(renderer);
 scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(0.5, 2, 1); scene.add(sun);
-const DESIGNS = { bobbinjack: buildLauncher, loomlight: buildLoomlight, tincan: buildTincan }; let model, glow = 0xff7a1f; const V3 = THREE.Vector3, room = new Room(), batch = new LineBatch(), patches = new Patches(), fx = new Fx(); scene.add(room, batch, patches, fx);
+const DESIGNS = { glasswire: buildGlasswire, bobbinjack: buildLauncher, loomlight: buildLoomlight, tincan: buildTincan }; let model, glow = 0xff7a1f, neon = true; const V3 = THREE.Vector3, room = new Room(), batch = new LineBatch(), patches = new Patches(), fx = new Fx(); scene.add(room, batch, patches, fx);
 const cartridge = () => { const g = new THREE.Group().add(model.getObjectByName('cartridge').clone(true)); g.children[0].position.set(0, 0, 0); g.children[0].visible = true; return g; };
 // Darkens the real room a little so the glow stands out.
 const dim = new THREE.Mesh(new THREE.SphereGeometry(12, 24, 16), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, side: THREE.BackSide, depthWrite: false })); dim.renderOrder = -20; dim.visible = false; scene.add(dim);
 const FIT = { p: [0, 0.002, 0.045], q: [0, 0, 0, 1] }, one = new V3(1, 1, 1);
 
-let belt; const arms = {}, shells = new Shells(cartridge, (at) => sound.play('clink', at)); scene.add(shells);
+const ripple = new Ripple(); let belt; const arms = {}, shells = new Shells(cartridge, (at) => sound.play('clink', at)); scene.add(shells);
 for (const side of ['left', 'right']) {
   const mount = new THREE.Group(); mount.visible = false; scene.add(mount);
   const occ = new Occluder(); occ.visible = false; scene.add(occ);
@@ -38,13 +39,13 @@ function dress(name) {
     Object.assign(arm, { body, spool: part('spool'), silk: part('silk'), nozzle: part('nozzle'), nozzleZ: part('nozzle').position.z, muzzle: part('muzzle'), needle: part('needle'), lamp: part('lamp').material, bottle: part('cartridge'), home: part('cartridge').position.clone(), boot: 0 });
     if (arm.carry3) { scene.remove(arm.carry3); arm.carry3 = null; }
   }
-  if (belt) scene.remove(belt); belt = new Belt(cartridge, glow); scene.add(belt);
+  if (belt) scene.remove(belt); belt = new Belt(cartridge, glow, neon); scene.add(belt);
 }
 let lanterns = [], lines = [], fitting = false, clock = 0; const hands = {};
 const COLORS = [0xf2704f, 0xf6c445, 0x2fa7a0, 0xf59ab0, 0xf6c445, 0xf2704f];
 function hangLanterns(centre, yaw, spots) {
-  lanterns.forEach((l) => scene.remove(l.mesh));
-  lanterns = spots.map(([a, d, h], i) => { const l = new Lantern([centre.x - Math.sin(yaw + a) * d, h, centre.z - Math.cos(yaw + a) * d]); l.color = COLORS[i % 6]; l.away = 0; l.size = 0; l.mesh = lanternMesh(l.color); scene.add(l.mesh); return l; });
+  lanterns.forEach((l) => scene.remove(l.mesh)); const colors = neon ? CRYSTAL_COLORS : COLORS;
+  lanterns = spots.map(([a, d, h], i) => { const l = new Lantern([centre.x - Math.sin(yaw + a) * d, h, centre.z - Math.cos(yaw + a) * d]); l.color = colors[i % 6]; l.away = 0; l.size = 0; l.mesh = neon ? crystal(l.color, i) : lanternMesh(l.color); scene.add(l.mesh); return l; });
 }
 
 function findHit(origin, dir) {
@@ -80,7 +81,7 @@ let combo = 0, lastBurst = -9, popAt = 0.38;
 function burstLantern(l, arm) {
   const at = new V3(...l.at), up = new V3(0, 0.35, 0); combo = clock - lastBurst < 6 ? combo + 1 : 0; lastBurst = clock; sound.play('burst', at, combo);
   fx.burst(at, up, 70, { speed: 1.5, spread: 1, color: l.color, size: 0.011, life: 1.1, fall: 1.2, drag: 2.6 }); fx.burst(at, up, 40, { speed: 2.8, spread: 1, color: 0xffd9a0, life: 0.5 });
-  fx.ring(at, at.clone().sub(muzzleAt(arm)).normalize(), 0.42 + combo * 0.05, l.color, 0.5); fx.flash(at, l.color, 5); l.away = 2.6; release(arm);
+  fx.ring(at, at.clone().sub(muzzleAt(arm)).normalize(), 0.42 + combo * 0.05, l.color, 0.5); fx.flash(at, l.color, 5); l.away = 2.6; ripple.hit(at, l.color); release(arm);
 }
 function snapLine(arm) { const o = muzzleAt(arm), line = arm.line, e = new V3(...line.end); sound.play('snap', o); fx.burst(e, line.hit.normal, 30, { speed: 1.8, spread: 0.8 }); fx.burst(o, new V3(0, 0.4, 0), 14, { speed: 1.2, spread: 0.8 }); line.dropped = true; release(arm); }
 
@@ -92,7 +93,7 @@ function simulate(dt) {
     const event = line.update(dt, hand ?? line.p[0], target ? target.at : null);
     line.vib = (line.vib || 0) * Math.exp(-dt * 5);
     if (event === 'stick') { const at = new V3(...line.end), n = line.hit.normal; line.vib = 1; line.grip = target ? gripPoints(n, 0.085, 0.045) : gripPoints(n, 0.11); fx.burst(at, n, 34, { speed: 1.6, spread: 0.9 }); fx.ring(at, n, target ? 0.24 : 0.32, 0xffc890); fx.flash(at.clone().addScaledVector(n, 0.1), 0xffb070, 2);
-      if (target) { sound.play('snag', at); target.glow = 1; } else { sound.play('stick', at); patches.add2(line.end, line.hit.normal, line.held ? 0.2 : 0.32); } }
+      if (target) { sound.play('snag', at); target.glow = 1; } else { sound.play('stick', at); ripple.hit(at, lines.length % 2 ? PINK : LIME); patches.add2(line.end, line.hit.normal, line.held ? 0.2 : 0.32); } }
     if (event === 'miss') line.dropped = true;
   }
   lines = lines.filter((l) => !l.done);
@@ -101,7 +102,7 @@ function simulate(dt) {
     l.mesh.visible = true; l.size += (1 - l.size) * (1 - Math.exp(-dt * 6)); const line = lines.find((x) => x.held && x.state === 'set' && x.hit?.target === l);
     l.update(dt, line && { hand: muzzleAt(line.arm).toArray(), rest: line.rest }); if (line && line.reel) line.rest = Math.max(0.3, line.rest - line.reel * dt);
     if (line) { const d = new V3(...l.p).distanceTo(muzzleAt(line.arm)); line.pull = Math.min(1, Math.max(0, d - line.rest) * 7 + Math.hypot(...l.v) * 0.18); if (d < popAt) { burstLantern(l, line.arm); continue; } line.rest = Math.max(0.3, Math.min(line.rest, d + 0.02)); }   // slack is taken up
-    l.glow = Math.max(line ? 1 : 0, (l.glow || 0) * Math.exp(-dt * 3)); l.mesh.children[0].material.emissiveIntensity = 0.42 + 0.06 * Math.sin(l.t * 5) + l.glow * 0.7; l.mesh.scale.setScalar(l.size); if (Math.hypot(...l.v) > 1.2) fx.burst(l.mesh.position, new V3(), 1, { speed: 0.25, spread: 1, color: l.color, size: 0.006, life: 0.7, fall: 0.4 });
+    l.glow = Math.max(line ? 1 : 0, (l.glow || 0) * Math.exp(-dt * 3)); l.mesh.children[0].material.emissiveIntensity = (neon ? 0.08 : 0.42) + 0.06 * Math.sin(l.t * 5) + l.glow * 0.7; l.mesh.scale.setScalar(l.size); if (Math.hypot(...l.v) > 1.2) fx.burst(l.mesh.position, new V3(), 1, { speed: 0.25, spread: 1, color: l.color, size: 0.006, life: 0.7, fall: 0.4 });
     l.mesh.position.set(...l.at); l.mesh.rotation.set(l.v[2] * 0.25, l.t * 0.2, -l.v[0] * 0.25);
   }
   for (const arm of Object.values(arms)) {
@@ -119,7 +120,7 @@ function simulate(dt) {
     arm.warn *= Math.exp(-dt * 4); arm.lamp.emissive.set(arm.mag.empty ? 0xff2a18 : glow); if (arm.mag.empty) arm.lamp.emissiveIntensity = 1.2 + 1.2 * Math.sin(clock * 5) + arm.warn * 5; const s = 0.55 + 0.45 * arm.silkLeft; arm.silk.scale.set(1, s, s); arm.nozzle.position.z = arm.nozzleZ + arm.kick * 0.005;   // recoil
     arm.needle.rotation.y += ((b < 0.6 ? -2.2 : 2.2 - 4.4 * arm.silkLeft) - arm.needle.rotation.y) * (1 - Math.exp(-dt * 8));   // gauge shows line left
   }
-  patches.animate(dt); fx.animate(dt); shells.animate(dt); belt.animate(dt, clock, Object.values(arms).some((a) => a.mount.visible && a.mag.empty)); batch.draw(lines, clock);
+  ripple.animate(dt); patches.animate(dt); fx.animate(dt); shells.animate(dt); belt.animate(dt, clock, Object.values(arms).some((a) => a.mount.visible && a.mag.empty)); batch.draw(lines, clock);
 }
 
 /* ---------- headset ---------- */
@@ -159,15 +160,24 @@ async function start(fit) {
   } catch (e) { say(`The headset did not start: ${e.message} Check that hand tracking is on in the Quest settings and allowed for this site.`); }
 }
 $('enter').onclick = () => start(false); $('fit').onclick = () => start(true); $('resetfit').onclick = () => { for (const a of Object.values(arms)) { a.fit = FIT; prefs.set('fit-' + a.side, FIT); } say('Fit reset.'); };
-const chosen = prefs.get('design', 'bobbinjack'); $('design').value = DESIGNS[chosen] ? chosen : 'bobbinjack'; dress($('design').value);
-$('design').onchange = () => { if (renderer.xr.isPresenting) return; prefs.set('design', $('design').value); lines = []; for (const a of Object.values(arms)) { a.line = null; a.mag.insert(SHOTS); } dress($('design').value); };
-$('mood').value = prefs.get('mood', '0.35'); $('mood').onchange = () => prefs.set('mood', $('mood').value);
+const demo = arms.right, wall = new THREE.Group(); scene.add(wall);
+wall.add(new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshStandardMaterial({ color: 0x39434a, roughness: 1 }))); wall.children[0].position.set(0, 1.5, -2.2);
+const wallPlain = wall.children[0].material, wallNeon = new THREE.MeshStandardMaterial({ color: 0x120b22, roughness: 0.9 }), lattice = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), ripple.material); lattice.position.set(0, 1.5, -2.195); wall.add(lattice);
+const arm3 = new THREE.Mesh(new THREE.CapsuleGeometry(1, 6, 12, 48).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc9b8a4, roughness: 0.95 })); arm3.scale.set(0.0302, 0.0238, 0.03); arm3.position.z = 0.05;
+// Neon turns webs, targets, belt and room into light; Classic is silk and paper lanterns.
+function setLook(name) {
+  neon = name !== 'classic'; document.body.dataset.look = neon ? 'neon' : 'classic'; batch.neon = patches.neon = neon; batch.base.set(neon ? PINK : 0xf2f7ff); batch.pulse.set(neon ? 0xf4ffd0 : 0xffffff); batch.hot.set(neon ? LIME : 0xff8a2b); patches.color = neon ? 0xff5fa6 : 0xf6fbff; room.paint(neon ? ripple.material : null); wall.children[0].material = neon ? wallNeon : wallPlain; wall.children[1].visible = neon;
+  arm3.material.color.set(neon ? 0x1a1230 : 0xc9b8a4);
+}
+$('look').value = prefs.get('look', 'neon'); setLook($('look').value);
+$('look').onchange = () => { if (renderer.xr.isPresenting) return; prefs.set('look', $('look').value); setLook($('look').value); dress($('design').value); preview(); };
+const chosen = prefs.get('design2', 'glasswire'); $('design').value = DESIGNS[chosen] ? chosen : 'glasswire'; dress($('design').value);
+$('design').onchange = () => { if (renderer.xr.isPresenting) return; prefs.set('design2', $('design').value); lines = []; for (const a of Object.values(arms)) { a.line = null; a.mag.insert(SHOTS); } dress($('design').value); };
+$('mood').value = prefs.get('mood2', '0.65'); $('mood').onchange = () => prefs.set('mood2', $('mood').value);
 $('wrist').value = prefs.get('wrist', 'both'); $('wrist').onchange = () => prefs.set('wrist', $('wrist').value);
 
 /* ---------- on-screen preview ---------- */
-const demo = arms.right, wall = new THREE.Group(); scene.add(wall); let down = false;
-wall.add(new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshStandardMaterial({ color: 0x39434a, roughness: 1 }))); wall.children[0].position.set(0, 1.5, -2.2);
-const arm3 = new THREE.Mesh(new THREE.CapsuleGeometry(1, 6, 12, 48).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc9b8a4, roughness: 0.95 })); arm3.scale.set(0.0302, 0.0238, 0.03); arm3.position.z = 0.05;
+let down = false;
 function preview() {
   popAt = 0.72; dim.visible = false; sound.listen(new V3(0, 1.4, 0), new V3(0, 0, -1)); demo.boot = 0; lines = []; for (const a of Object.values(arms)) { a.line = null; a.mount.visible = a === demo; a.occ.visible = a.dot.visible = false; a.mag.insert(SHOTS); a.loader.held = null; if (a.carry3) a.carry3.visible = false; } belt.visible = false;
   wall.visible = true; demo.mount.add(arm3); demo.mount.position.set(0.1, 1.16, -0.45); demo.mount.quaternion.setFromEuler(new THREE.Euler(0.12, 0.22, 0)); camera.position.set(0, 1.4, 0); camera.lookAt(0, 1.33, -1);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bobbinjack</title>
+<title>Glasswire</title>
 <link rel="icon" href="data:,">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 <style>
@@ -24,21 +24,22 @@ button:focus-visible,.file:focus-within,select:focus-visible,input:focus-visible
 #status{min-height:1.5em;color:#ffd2ab}
 select{background:var(--deep);border:1px solid var(--copper);border-radius:10px;min-height:44px;padding:6px;width:100%}input[type=range]{accent-color:var(--copper);min-height:44px;width:100%}
 @media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#stage{position:relative;height:58vh}}
-</style>
+body[data-look=neon]{--ground:#0d0818;--deep:#1d1233;--ivory:#f6efff;--copper:#ff2e88}body[data-look=neon] #stage{background:#0d0818}body[data-look=neon] #status{color:#c6ff3d}body[data-look=neon] h1{color:#c6ff3d}body[data-look=neon] button.main{color:#0d0818}</style>
 </head>
 <body>
 <main>
   <div id="stage"></div>
   <section class="panel">
-    <h1>Bobbinjack</h1>
+    <h1>Glasswire</h1>
     <p>A line launcher for your wrists. Curl your middle and ring fingers, keeping the others out, to throw a line. Open your hand to let go.</p>
     <div class="row"><button id="enter" class="main" disabled>Wear it</button><button id="fit" disabled>Adjust the fit</button><button id="resetfit">Reset fit</button></div>
-    <label class="row">Launcher<select id="design" style="width:auto"><option value="bobbinjack">Bobbinjack</option><option value="loomlight">Loomlight</option><option value="tincan">Tincan Tangler</option></select></label>
+    <label class="row">Launcher<select id="design" style="width:auto"><option value="glasswire">Glasswire</option><option value="bobbinjack">Bobbinjack</option><option value="loomlight">Loomlight</option><option value="tincan">Tincan Tangler</option></select></label>
+    <label class="row">Look<select id="look" style="width:auto"><option value="neon">Neon</option><option value="classic">Classic</option></select></label>
     <label class="row">Wear on<select id="wrist" style="width:auto"><option value="both">Both wrists</option><option value="left">Left wrist</option><option value="right">Right wrist</option></select></label>
     <label class="row">Room light<select id="mood" style="width:auto"><option value="0">Normal</option><option value="0.35">Dimmed</option><option value="0.65">Dark</option></select></label>
     <p id="status" role="status">Loading…</p>
-    <div><h2>Try it here</h2><p>Press a lantern or the wall. Keep holding to reel a lantern in until it bursts.</p><div class="row" style="margin-top:10px"><button id="shoot">Throw a line</button><button id="reload">Reload</button></div></div>
-    <div><h2>In the headset</h2><p>You get 8 shots a cartridge. When it pops out, look down, pinch a spare off the belt and bring it to the side of your launcher until it clicks in.</p><p style="margin-top:10px">Put the controllers down. An orange ring shows where the line will land. Snag a lantern and pull your hand back until it bursts, and catch several quickly to climb the scale. Pull too hard on a wall and the line snaps. Lines stick to your real walls and furniture once Space Setup is done in the Quest settings.</p></div>
+    <div><h2>Try it here</h2><p>Press a target or the wall. Keep holding to reel a target in until it bursts.</p><div class="row" style="margin-top:10px"><button id="shoot">Throw a line</button><button id="reload">Reload</button></div></div>
+    <div><h2>In the headset</h2><p>You get 8 shots a cartridge. When it pops out, look down, pinch a spare off the belt and bring it to the side of your launcher until it clicks in.</p><p style="margin-top:10px">Put the controllers down. An orange ring shows where the line will land. Snag a target and pull your hand back until it bursts, and catch several quickly to climb the scale. Pull too hard on a wall and the line snaps. Lines stick to your real walls and furniture once Space Setup is done in the Quest settings.</p></div>
   </section>
 </main>
 <script type="module" src="./js/main.js"></script>
