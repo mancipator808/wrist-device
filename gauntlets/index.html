@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prism Gauntlets</title>
+<link rel="icon" href="data:,">
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
+<style>
+:root{--bg:#0d0818;--deep:#1d1233;--ink:#f6efff;--lime:#c6ff3d;--pink:#ff2e88}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Outfit,"Trebuchet MS",system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);min-height:100vh}
+#stage{position:sticky;top:0;height:100vh;touch-action:none;cursor:crosshair}
+#stage canvas{display:block;width:100%;height:100%}
+#score{position:absolute;top:18px;left:22px;font-size:22px;font-weight:600;color:var(--lime);pointer-events:none}
+section{padding:clamp(20px,4vw,48px);display:grid;gap:20px;align-content:center}
+h1{font-size:clamp(34px,4.4vw,50px);line-height:1.05;margin:0;color:var(--lime)}h2{font-size:20px;margin:0 0 8px}p{margin:0;max-width:58ch}
+button,select{font:inherit;color:inherit;min-height:46px;border-radius:12px;background:var(--deep);border:2px solid var(--pink);padding:8px 16px}
+button{cursor:pointer}button.main{background:var(--pink);color:var(--bg);font-weight:700;font-size:19px;padding:10px 30px}
+button:disabled{opacity:.45;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#pick{display:flex;flex-wrap:wrap;gap:8px}#pick button{border-color:var(--c)}#pick button[aria-pressed=true]{background:var(--c);color:var(--bg);font-weight:600}
+.set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.set label{display:grid;gap:4px}.set select{width:100%}
+#status{color:var(--lime);min-height:1.5em}#tip{min-height:3em;margin-top:10px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}#stage{position:relative;height:60vh}}
+</style>
+</head>
+<body>
+<main>
+  <div id="stage"><div id="score"></div></div>
+  <section>
+    <h1>Prism Gauntlets</h1>
+    <p>Power gauntlets for both hands, with five weapons that bounce off your real room.</p>
+    <div><button id="enter" class="main" disabled>Wear them</button></div>
+    <p id="status" role="status">Loading…</p>
+    <div><h2>Try a weapon here</h2><div id="pick"></div><p id="tip"></p><p>On this screen, press and hold for a fist, and let go to open your hand.</p></div>
+    <div class="set">
+      <label>Left hand<select id="w-left"></select></label><label>Right hand<select id="w-right"></select></label>
+      <label>Room light<select id="mood"><option value="0">Normal</option><option value="0.35">Dimmed</option><option value="0.65">Dark</option></select></label>
+      <label>Gauntlet size<select id="size"><option value="0.9">Small</option><option value="1">Medium</option><option value="1.12">Large</option></select></label>
+    </div>
+    <p>In the headset, put the controllers down. To switch weapons, touch the glowing gem on your forearm with your other hand, then touch the weapon you want.</p>
+  </section>
+</main>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
