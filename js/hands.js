@@ -7,13 +7,15 @@ const BONES = FINGERS.flatMap((f) => f.slice(1).map((n, i) => [f[i], n]));
 // Invisible hands that hide whatever is behind them, so real skin covers the device.
 export class Occluder extends THREE.Group {
   constructor() {
-    super(); const mat = new THREE.MeshBasicMaterial({ colorWrite: false }); this.d = new THREE.Object3D();
+    super(); const mat = this.mat = new THREE.MeshBasicMaterial({ colorWrite: false }); this.d = new THREE.Object3D();
     this.balls = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), mat, 25); this.bones = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 10), mat, BONES.length);
     // Forearm behind the wrist: only used on the arm that wears the device.
     this.arm = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.82, 0.24, 24).rotateX(Math.PI / 2), mat); this.arm.scale.set(0.028, 0.021, 1); this.arm.position.z = 0.13;
     this.armFrame = new THREE.Group().add(this.arm);
     for (const m of [this.balls, this.bones, this.arm]) { m.renderOrder = -10; m.frustumCulled = false; } this.add(this.balls, this.bones, this.armFrame);
   }
+  // The on-screen preview has no real arm, so it shows this one instead.
+  skin(color) { const m = color == null ? this.mat : new THREE.MeshStandardMaterial({ color, roughness: 0.8 }); this.balls.material = this.bones.material = this.arm.material = m; }
   update(hand, wearing, wristPose) {
     const d = this.d, js = hand?.joints, ok = !!js?.wrist?.visible; this.balls.visible = this.bones.visible = ok; this.armFrame.visible = wearing && !!wristPose;
     if (this.armFrame.visible) { this.armFrame.position.copy(wristPose.position); this.armFrame.quaternion.copy(wristPose.quaternion); }

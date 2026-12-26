@@ -17,11 +17,12 @@ export class Room extends THREE.Group {
   // Shows the surfaces with the given material, or hides them again.
   paint(mat) { this.visible = !!mat; this.mat = mat ?? new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); for (const c of this.children) c.material = this.mat; }
   clear2() { for (const k of [...this.known.keys()]) this.forget(k); }
+  get scanned() { return this.known.size > 0; }
   // Nearest surface, or the floor when the room has not been scanned.
-  hit(origin, dir, far = 9) {
-    this.ray.set(origin, dir); this.ray.near = 0.12; this.ray.far = far; let best = null;
+  hit(origin, dir, far = 9, near = 0.12) {
+    this.ray.set(origin, dir); this.ray.near = near; this.ray.far = far; let best = null;
     for (const { mesh } of this.known.values()) { const h = this.ray.intersectObject(mesh, false)[0]; if (h && (!best || h.distance < best.distance)) best = { distance: h.distance, point: h.point, normal: h.face.normal.clone().transformDirection(mesh.matrixWorld) }; }
-    if (dir.y < -0.02) { const t = -origin.y / dir.y; if (t > 0.12 && t < far && (!best || t < best.distance)) best = { distance: t, point: origin.clone().addScaledVector(dir, t), normal: new THREE.Vector3(0, 1, 0) }; }
+    if (dir.y < -0.02) { const t = -origin.y / dir.y; if (t > near && t < far && (!best || t < best.distance)) best = { distance: t, point: origin.clone().addScaledVector(dir, t), normal: new THREE.Vector3(0, 1, 0) }; }
     if (best && best.normal.dot(dir) > 0) best.normal.negate(); return best;
   }
 }

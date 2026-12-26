@@ -76,10 +76,3 @@ export class Patches extends THREE.Group {
   drop(m) { m.material.dispose(); this.remove(m); }
   animate(dt) { for (const m of [...this.children]) { const u = m.userData; u.age += dt; m.scale.setScalar(u.size * (1 - Math.exp(-u.age * 16) * Math.cos(u.age * 30))); m.material.opacity = Math.min(0.95, (12 - u.age) / 2); if (u.age > 12) this.drop(m); } }
 }
-
-export function lanternMesh(color) {
-  const g = new THREE.Group(), pts = []; for (let i = 0; i <= 36; i++) { const t = i / 36, r = Math.sin(Math.PI * (0.1 + 0.8 * t)) * 0.1 + Math.cos(t * Math.PI * 16) * 0.0025; pts.push(new THREE.Vector2(r, (t - 0.5) * 0.17)); }
-  const paper = new THREE.Mesh(new THREE.LatheGeometry(pts, 40), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.38, roughness: 0.9, side: THREE.DoubleSide }));
-  const wood = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.8 }), cap = new THREE.CylinderGeometry(0.034, 0.034, 0.01, 28), top = new THREE.Mesh(cap, wood), low = new THREE.Mesh(cap, wood); top.position.y = 0.088; low.position.y = -0.088;
-  const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.06, 14), wood); tassel.position.y = -0.12; g.add(paper, top, low, tassel); return g;
-}

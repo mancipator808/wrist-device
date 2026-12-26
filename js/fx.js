@@ -41,21 +41,20 @@ export const sound = {
   listen(p, f) { if (!ctx) return; const l = ctx.listener; if (!l.positionX) return; l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; },
   play(e, at, n = 0) {
     if (!ctx) return; const o = place(at), r = 0.94 + Math.random() * 0.12;
-    if (e === 'fire') { tone(o, 'sine', 170 * r, 48, 0.16, 0.9); noise(o, 0.05, 2600, 1500, 0.9, 0.8); noise(o, 0.3, 1100 * r, 6200, 0.5); tone(o, 'square', 1250, 700, 0.02, 0.1, 0.03); }
+    if (e === 'bolt') { tone(o, 'sawtooth', 1150 + 500 * n, 130, 0.24, 0.22 + 0.2 * n); tone(o, 'sine', 190, 45, 0.18, 0.5 + 0.4 * n); noise(o, 0.12, 5200, 1200, 0.35); }
+    if (e === 'throw') { noise(o, 0.35, 500, 3400, 0.7, 2.2); tone(o, 'triangle', 330, 990, 0.25, 0.25); }
+    if (e === 'bounce') { const f = 294 * 2 ** (SCALE[n % SCALE.length] / 12); tone(o, 'triangle', f, f, 0.5, 0.5); tone(o, 'square', f * 2.01, f * 2, 0.09, 0.14); tone(o, 'sine', 140, 60, 0.12, 0.8); noise(o, 0.06, 4200, 1300, 0.5); }
+    if (e === 'catch') { tone(o, 'square', 220, 110, 0.08, 0.4); tone(o, 'triangle', 880, 1320, 0.18, 0.3, 0.04); noise(o, 0.05, 2600, 800, 0.8); }
+    if (e === 'pulse') { tone(o, 'sine', 120, 28, 0.6, 1); noise(o, 0.5, 260, 2600 + 2000 * n, 0.8, 0.6); tone(o, 'sawtooth', 90, 420, 0.3, 0.12); }
+    if (e === 'line') { tone(o, 'sine', 170 * r, 48, 0.16, 0.7); noise(o, 0.3, 1100 * r, 6200, 0.5); }
     if (e === 'stick') { tone(o, 'sine', 130 * r, 55, 0.18, 1); noise(o, 0.12, 1700, 260, 0.9); tone(o, 'triangle', 310 * r, 292, 0.5, 0.2); }
-    if (e === 'snag') { tone(o, 'triangle', 520, 780, 0.12, 0.4); tone(o, 'sine', 780, 776, 0.5, 0.25, 0.08); }
     if (e === 'burst') { const f = 392 * 2 ** (SCALE[n % SCALE.length] / 12); tone(o, 'triangle', f, f, 0.7, 0.45); tone(o, 'sine', f * 2, f * 2, 0.9, 0.25, 0.05); tone(o, 'sine', f * 3, f * 3, 0.6, 0.1, 0.1); noise(o, 0.35, 900, 7000, 0.45); tone(o, 'sine', 110, 50, 0.2, 0.7); }
     if (e === 'snap') { noise(o, 0.09, 5200, 900, 1.1, 0.7); tone(o, 'sawtooth', 640, 120, 0.22, 0.2); }
-    if (e === 'dry') { tone(o, 'square', 900, 500, 0.03, 0.25); tone(o, 'square', 700, 420, 0.03, 0.2, 0.07); }
-    if (e === 'eject') { noise(o, 0.4, 7000, 2400, 0.55, 0.8); tone(o, 'triangle', 1300 * r, 900, 0.09, 0.3); }
-    if (e === 'clink') { tone(o, 'triangle', 2300 * r, 2200, 0.16, 0.2); tone(o, 'sine', 3700 * r, 3600, 0.1, 0.1); }
-    if (e === 'grab') tone(o, 'triangle', 760 * r, 1050, 0.06, 0.3);
-    if (e === 'insert') { tone(o, 'square', 240, 90, 0.07, 0.5); noise(o, 0.05, 3000, 900, 0.9); tone(o, 'square', 1500, 1100, 0.025, 0.3, 0.1); noise(o, 0.25, 700, 4200, 0.35, 1.4, 0.12); tone(o, 'sawtooth', 110, 330, 0.35, 0.12, 0.12); }
-    if (e === 'release') noise(o, 0.1, 3400, 1300, 0.2);
-    if (e === 'click') tone(o, 'square', 2100 * r, 1400, 0.012, 0.045);
+    if (e === 'open') { tone(o, 'triangle', 440, 660, 0.12, 0.25); tone(o, 'triangle', 660, 990, 0.14, 0.2, 0.07); }
+    if (e === 'pick') { tone(o, 'square', 520, 1040, 0.05, 0.16); tone(o, 'sawtooth', 110, 260, 0.3, 0.12, 0.04); noise(o, 0.08, 2400, 700, 0.5, 1, 0.1); }
     if (e === 'boot') { tone(o, 'sawtooth', 70, 240, 0.7, 0.12); [0, 1, 2].forEach((k) => tone(o, 'triangle', 294 * 2 ** (SCALE[k * 2] / 12), 294 * 2 ** (SCALE[k * 2] / 12), 0.35, 0.22, 0.35 + k * 0.12)); noise(o, 0.12, 2400, 600, 0.5, 1, 0.75); }
   },
-  // A taut line sings: higher and louder the harder it is pulled.
+  // A running hum for charging, the beam and a taut line: higher and louder with amount.
   tension(id, amount, at) {
     if (!ctx) return; let h = hum[id];
     if (!h) { if (amount < 0.02) return; const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth'; o2.type = 'triangle'; f.type = 'lowpass'; g.gain.value = 0; o.connect(f); o2.connect(f); f.connect(g).connect(out); o.start(); o2.start(); h = hum[id] = { o, o2, f, g }; }

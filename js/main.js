@@ -1,199 +1,173 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildLauncher } from './launcher.js';
-import { buildLoomlight, buildTincan } from './designs.js';
-import { FireGesture } from './gesture.js';
-import { Line, Lantern } from './rope.js';
-import { LineBatch, Patches, lanternMesh, gripPoints } from './scenery.js';
-import { buildGlasswire, crystal, Ripple, CRYSTAL_COLORS, PINK, LIME, VIOLET } from './neon.js';
-import { Fx, sound } from './fx.js';
-import { Magazine, Loader, SHOTS } from './reload.js';
-import { Belt, Shells } from './cartridges.js';
+import { WEAPONS, Fist, Swing, throwVelocity, Shield, beamPath } from './arsenal.js';
+import { Gauntlet, Wheel, shieldMesh } from './gauntlet.js';
+import { crystal, Ripple, CRYSTAL_COLORS, edges, light } from './neon.js';
+import { Line, Lantern as Target } from './rope.js';
+import { LineBatch, Patches, gripPoints } from './scenery.js';
 import { Occluder, WristPose } from './hands.js';
+import { Fx, sound } from './fx.js';
 import { Room } from './room.js';
 
-const $ = (id) => document.getElementById(id), say = (t) => { $('status').textContent = t; };
-const prefs = { get(k, d) { try { return JSON.parse(localStorage.getItem('bobbinjack-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('bobbinjack-' + k, JSON.stringify(v)); } catch { /* fine without it */ } } };
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setClearColor(0, 0);
-renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); $('stage').prepend(renderer.domElement);
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 0.01, 30), pm = new THREE.PMREMGenerator(renderer);
-scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(0.5, 2, 1); scene.add(sun);
-const DESIGNS = { glasswire: buildGlasswire, bobbinjack: buildLauncher, loomlight: buildLoomlight, tincan: buildTincan }; let model, glow = 0xff7a1f, neon = true; const V3 = THREE.Vector3, room = new Room(), batch = new LineBatch(), patches = new Patches(), fx = new Fx(); scene.add(room, batch, patches, fx);
-const cartridge = () => { const g = new THREE.Group().add(model.getObjectByName('cartridge').clone(true)); g.children[0].position.set(0, 0, 0); g.children[0].visible = true; return g; };
-// Darkens the real room a little so the glow stands out.
+const $ = (id) => document.getElementById(id), say = (t) => { $('status').textContent = t; }, V3 = THREE.Vector3, vec = (a) => new V3(...a);
+const prefs = { get(k, d) { try { return JSON.parse(localStorage.getItem('prism-' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('prism-' + k, JSON.stringify(v)); } catch { /* fine without it */ } } };
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setClearColor(0, 0); renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); $('stage').prepend(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(44, 1, 0.01, 30), pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(0.5, 2, 1); scene.add(sun);
+const room = new Room(), batch = new LineBatch(), patches = new Patches(), fx = new Fx(), ripple = new Ripple(); room.paint(ripple.material); batch.neon = patches.neon = true; batch.hot.set(0xffffff); batch.pulse.set(0xffffff); scene.add(room, batch, patches, fx);
 const dim = new THREE.Mesh(new THREE.SphereGeometry(12, 24, 16), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0, side: THREE.BackSide, depthWrite: false })); dim.renderOrder = -20; dim.visible = false; scene.add(dim);
-const FIT = { p: [0, 0.002, 0.045], q: [0, 0, 0, 1] }, one = new V3(1, 1, 1);
+let clock = 0, targets = [], bolts = [], pulses = [], lines = [], combo = 0, lastBurst = -9, score = 0; const hands = {}, centre = new V3(0, 1.4, 0), UP = new V3(0, 1, 0);
 
-const ripple = new Ripple(); let belt; const arms = {}, shells = new Shells(cartridge, (at) => sound.play('clink', at)); scene.add(shells);
+/* ---------- gauntlets ---------- */
+const arms = {};
 for (const side of ['left', 'right']) {
-  const mount = new THREE.Group(); mount.visible = false; scene.add(mount);
-  const occ = new Occluder(); occ.visible = false; scene.add(occ);
-  const dot = new THREE.Mesh(new THREE.RingGeometry(0.011, 0.016, 28), new THREE.MeshBasicMaterial({ color: 0xe8792a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })); dot.visible = false; scene.add(dot);
-  arms[side] = { side, mount, occ, dot, boot: 1, tick: 0, flip: side === 'left' ? -1 : 1, mag: new Magazine(), loader: new Loader(), carry3: null, slide: 0, warn: 0, was: null, pose: new WristPose(), gesture: new FireGesture(), aim: new V3(0, 0, -1), line: null, kick: 0, spin: 0, silkLeft: 1, fit: prefs.get('fit-' + side, FIT), carry: null };
+  const g = new Gauntlet(0xc6ff3d), wheel = new Wheel(WEAPONS), occ = new Occluder(), shield = shieldMesh(0xc6ff3d); g.visible = occ.visible = shield.visible = false; scene.add(g, wheel, occ, shield);
+  const beam = new THREE.Group(), core = light(0xffffff), glow = new THREE.MeshBasicMaterial({ color: 0x8d4dff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); for (let i = 0; i < 4; i++) beam.add(new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10), core), new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 14, 1, true), glow)); beam.visible = false; scene.add(beam);
+  const dot = new THREE.Mesh(new THREE.RingGeometry(0.012, 0.017, 3), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })); dot.visible = false; scene.add(dot);
+  arms[side] = { side, g, wheel, occ, beam, dot, mesh: shield, shield: new Shield(), pose: new WristPose(), fist: new Fist(), swing: new Swing(), aim: new V3(0, 0, -1), weapon: 0, charge: 0, kick: 0, active: false, energy: 1, line: null, touch: false, spin: 0, trail: 0, boot: 1 };
 }
-// Puts the chosen design on both wrists, with matching spares on the belt.
-function dress(name) {
-  const build = DESIGNS[name] ?? DESIGNS.bobbinjack; model = build(); glow = model.userData.glow ?? 0xff7a1f;
-  for (const arm of Object.values(arms)) {
-    if (arm.body) arm.mount.remove(arm.body); const body = build(), part = (n) => body.getObjectByName(n); arm.mount.add(body); part('lamp').material = part('lamp').material.clone();
-    Object.assign(arm, { body, spool: part('spool'), silk: part('silk'), nozzle: part('nozzle'), nozzleZ: part('nozzle').position.z, muzzle: part('muzzle'), needle: part('needle'), lamp: part('lamp').material, bottle: part('cartridge'), home: part('cartridge').position.clone(), boot: 0 });
-    if (arm.carry3) { scene.remove(arm.carry3); arm.carry3 = null; }
-  }
-  if (belt) scene.remove(belt); belt = new Belt(cartridge, glow, neon); scene.add(belt);
-}
-let lanterns = [], lines = [], fitting = false, clock = 0; const hands = {};
-const COLORS = [0xf2704f, 0xf6c445, 0x2fa7a0, 0xf59ab0, 0xf6c445, 0xf2704f];
-function hangLanterns(centre, yaw, spots) {
-  lanterns.forEach((l) => scene.remove(l.mesh)); const colors = neon ? CRYSTAL_COLORS : COLORS;
-  lanterns = spots.map(([a, d, h], i) => { const l = new Lantern([centre.x - Math.sin(yaw + a) * d, h, centre.z - Math.cos(yaw + a) * d]); l.color = colors[i % 6]; l.away = 0; l.size = 0; l.mesh = neon ? crystal(l.color, i) : lanternMesh(l.color); scene.add(l.mesh); return l; });
+const weaponOf = (arm) => WEAPONS[arm.weapon];
+function choose(arm, i, quiet) {
+  if (arm.weapon !== i) release(arm, true); arm.weapon = i; arm.g.tint(WEAPONS[i].color); arm.dot.material.color.set(WEAPONS[i].color); prefs.set('weapon-' + arm.side, WEAPONS[i].id); $('w-' + arm.side).value = WEAPONS[i].id;
+  if (!quiet) { const at = arm.g.gemAt(); sound.play('pick', at); fx.burst(at, UP, 24, { speed: 0.8, spread: 0.9, color: WEAPONS[i].color }); fx.ring(at, UP, 0.12, WEAPONS[i].color, 0.35); arm.kick = 0.6; }
 }
 
-function findHit(origin, dir) {
-  let best = room.hit(origin, dir), target = null;
-  for (const l of lanterns) { if (l.away) continue; const to = new V3(...l.at).sub(origin), along = to.dot(dir), off = Math.sqrt(Math.max(0, to.lengthSq() - along * along)); if (along > 0.1 && off < 0.13 + along * 0.02 && (!best || along < best.distance)) { best = { distance: along, point: new V3(...l.at), normal: dir.clone().negate() }; target = l; } }
-  return best && { point: best.point.toArray(), normal: best.normal, target };
+/* ---------- the room ---------- */
+// Real surfaces first. With no room scan, an invisible dome around you catches things instead.
+function castFrom(o, d, far, near = 0.004) {
+  let h = room.hit(o, d, far, near);
+  if (!room.scanned) { const oc = o.clone().sub(centre), b = oc.dot(d), t = -b + Math.sqrt(Math.max(0, b * b - oc.lengthSq() + 16)); if (t > near && t < far && (!h || t < h.distance)) { const point = o.clone().addScaledVector(d, t); h = { distance: t, point, normal: centre.clone().sub(point).normalize() }; } }
+  if (wall.visible) { const t = (-2.2 - o.z) / d.z; if (t > near && t < far && (!h || t < h.distance)) h = { distance: t, point: o.clone().addScaledVector(d, t), normal: new V3(0, 0, 1) }; }
+  return h;
 }
-const muzzleAt = (arm) => { arm.mount.updateMatrixWorld(true); return arm.muzzle.getWorldPosition(new V3()); };
-function fire(arm, dir) {
-  const o = muzzleAt(arm); if (arm.loader.held) return; if (!arm.mag.fire()) { arm.warn = 1; sound.play('dry', o); return; } arm.line?.release();
-  arm.line = new Line(o.toArray(), dir.toArray(), findHit(o, dir)); arm.line.arm = arm; arm.line.floor = true; lines.push(arm.line); arm.kick = 1; sound.play('fire', o);
-  fx.burst(o, dir, 26, { speed: 2.4, spread: 0.45, life: 0.28, color: glow }); fx.burst(o, dir, 8, { speed: 0.5, spread: 0.6, color: 0xbfd4e0, size: 0.009, life: 0.5, fall: -0.3 }); fx.ring(o, dir, 0.07, glow, 0.22); fx.flash(o, glow, 2.5);
-  if (lines.length > 14) lines.shift();
+const cast = (p, d, far) => { const h = castFrom(vec(p), vec(d), far); return h && { distance: h.distance, normal: h.normal.toArray() }; };
+function hangTargets(from, yaw, spots) {
+  targets.forEach((l) => scene.remove(l.mesh));
+  targets = spots.map(([a, d, h], i) => { const l = new Target([from.x - Math.sin(yaw + a) * d, h, from.z - Math.cos(yaw + a) * d]); l.color = CRYSTAL_COLORS[i % 6]; l.away = l.size = l.heat = 0; l.mesh = crystal(l.color, i); scene.add(l.mesh); return l; });
 }
-function release(arm) { if (arm.line) { if (arm.line.hit?.target) arm.line.grip = null; arm.line.release(); arm.line = null; sound.play('release', muzzleAt(arm)); } }
-// Cartridges: slot position in the room, popping one out, and clicking one in.
-const slotAt = (arm) => { arm.mount.updateMatrixWorld(true); return arm.body.localToWorld(arm.home.clone()); };
-function eject(arm) {
-  const at = slotAt(arm), q = arm.mount.getWorldQuaternion(new THREE.Quaternion()), out = new V3(-0.8 * arm.flip, 0.75, 0.2).applyQuaternion(q); if (arm.mag.loaded) arm.mag.take();
-  shells.toss(at, q, out.multiplyScalar(1.1)); sound.play('eject', at); fx.burst(at, out.clone().normalize(), 16, { speed: 0.6, spread: 0.6, color: 0xbfd4e0, size: 0.007, life: 0.45, fall: -0.2 });
+function shatter(l) {
+  if (l.away) return; const at = vec(l.at); combo = clock - lastBurst < 4 ? combo + 1 : 0; lastBurst = clock; score += 1 + combo; sound.play('burst', at, combo); $('score').textContent = `${score} point${score === 1 ? '' : 's'}`;
+  fx.burst(at, new V3(0, 0.3, 0), 60, { speed: 1.9, spread: 1, color: l.color, size: 0.011, life: 1, fall: 1.4, drag: 2.2 }); fx.burst(at, UP, 24, { speed: 3, spread: 1.4, color: 0xffffff, life: 0.4 }); fx.ring(at, at.clone().sub(centre).normalize(), 0.45 + combo * 0.05, l.color, 0.5); fx.flash(at, l.color, 5); ripple.hit(at, l.color); l.away = 2.6; l.heat = 0;
 }
-function loaded(arm) { const at = slotAt(arm); arm.slide = 1; arm.warn = 0; arm.kick = 0.5; sound.play('insert', at); fx.burst(at, new V3(0, 0.6, 0), 22, { speed: 1, spread: 0.8 }); fx.ring(at, new V3(0, 1, 0).applyQuaternion(arm.mount.quaternion), 0.07, glow, 0.3); fx.flash(at, glow, 1.5); }
-function handleCartridges(arm, index, thumb, other) {
-  const L = arm.loader, slot = other.mount.visible ? { at: slotAt(other).toArray(), mag: other.mag } : null, e = L.update(index?.toArray(), thumb?.toArray(), belt.spares(), slot);
-  if (e === 'grab') { belt.take(L.from); sound.play('grab', index); } if (e === 'pull') sound.play('eject', index);
-  if (e === 'insert') { if (L.swapped) shells.toss(slotAt(other), other.mount.quaternion, new V3(-0.7 * other.flip, 0.8, 0.2).applyQuaternion(other.mount.quaternion)); loaded(other); }
-  if (e === 'drop') shells.toss(arm.carry3.position, arm.carry3.quaternion, new V3(0, -0.2, 0), 1.6);
-  if (!arm.carry3) { arm.carry3 = cartridge(); arm.carry3.scale.setScalar(1.6); scene.add(arm.carry3); } arm.carry3.visible = !!L.held;
-  if (L.held && L.at) { arm.carry3.position.set(...L.at); const near = slot ? THREE.MathUtils.clamp(1.6 - new V3(...L.at).distanceTo(new V3(...slot.at)) / 0.1, 0, 1) : 0; arm.carry3.quaternion.copy(hands[arm.side]?.joints.wrist.quaternion ?? arm.carry3.quaternion).slerp(other.mount.quaternion, near); }
+const impact = (at, n, color, size = 0.3) => { fx.burst(at, n, 30, { speed: 1.7, spread: 0.9, color }); fx.ring(at, n, size, color); fx.flash(at.clone().addScaledVector(n, 0.1), color, 2.5); ripple.hit(at, color); };
+const standing = () => targets.map((l) => (l.away ? null : l.at));
+
+/* ---------- weapons ---------- */
+// Every weapon works the same way: close your fist, then open your hand.
+function grip(arm) {
+  const w = weaponOf(arm).id, o = arm.g.muzzle(); arm.active = true; arm.charge = 0;
+  if (w === 'line') { const h = castFrom(o, arm.aim, 9, 0.12), t = pickTarget(o, arm.aim, h?.distance ?? 9); const hit = t ? { point: t.at, normal: arm.aim.clone().negate(), target: t } : h && { point: h.point.toArray(), normal: h.normal }; arm.line = new Line(o.toArray(), arm.aim.toArray(), hit); arm.line.arm = arm; arm.line.floor = true; lines.push(arm.line); if (lines.length > 10) lines.shift(); arm.kick = 1; sound.play('line', o); fx.burst(o, arm.aim, 22, { speed: 2.2, spread: 0.45, life: 0.3, color: weaponOf(arm).color }); }
 }
-let combo = 0, lastBurst = -9, popAt = 0.38;
-// Reeled all the way in: the lantern bursts, and quick catches climb the scale.
-function burstLantern(l, arm) {
-  const at = new V3(...l.at), up = new V3(0, 0.35, 0); combo = clock - lastBurst < 6 ? combo + 1 : 0; lastBurst = clock; sound.play('burst', at, combo);
-  fx.burst(at, up, 70, { speed: 1.5, spread: 1, color: l.color, size: 0.011, life: 1.1, fall: 1.2, drag: 2.6 }); fx.burst(at, up, 40, { speed: 2.8, spread: 1, color: 0xffd9a0, life: 0.5 });
-  fx.ring(at, at.clone().sub(muzzleAt(arm)).normalize(), 0.42 + combo * 0.05, l.color, 0.5); fx.flash(at, l.color, 5); l.away = 2.6; ripple.hit(at, l.color); release(arm);
+function pickTarget(o, dir, far) { let best = null, d = far; for (const l of targets) { if (l.away) continue; const to = vec(l.at).sub(o), a = to.dot(dir), off = Math.sqrt(Math.max(0, to.lengthSq() - a * a)); if (a > 0.1 && a < d && off < 0.13 + a * 0.03) { d = a; best = l; } } return best; }
+function release(arm, cancel) {
+  if (!arm.active) return; arm.active = false; const w = weaponOf(arm), o = arm.g.muzzle(), c = Math.min(1, arm.charge / 0.8); sound.tension(arm.side, 0); arm.beam.visible = false;
+  if (arm.line) { arm.line.release(); if (arm.line.hit?.target) { arm.line.grip = null; arm.line.dropped = true; } arm.line = null; } if (cancel) return;
+  if (w.id === 'shield' && arm.shield.state === 'worn') { arm.shield.launch(o.toArray(), throwVelocity(arm.swing.velocity(), arm.aim.toArray())); arm.kick = 1; sound.play('throw', o); fx.ring(o, arm.aim, 0.14, w.color, 0.25); }
+  if (w.id === 'bolt') { const m = new THREE.Group().add(edges([new V3(0, 0, -0.07 - c * 0.08), new V3(0, 0, 0.07 + c * 0.08)], 0.0045 + c * 0.006, light(0xffffff)), edges([new V3(0, 0, -0.05), new V3(0, 0, 0.2 + c * 0.25)], 0.009 + c * 0.012, new THREE.MeshBasicMaterial({ color: w.color, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))); scene.add(m); bolts.push({ m, p: o.clone(), d: arm.aim.clone(), c, left: c > 0.9 ? 2 : 0, age: 0 }); arm.kick = 0.7 + c * 0.7; sound.play('bolt', o, c); fx.burst(o, arm.aim, 16 + c * 24, { speed: 2.4, spread: 0.5, life: 0.3, color: w.color }); fx.ring(o, arm.aim, 0.08 + c * 0.1, w.color, 0.25); fx.flash(o, w.color, 2 + 3 * c); }
+  if (w.id === 'pulse') { pulses.push({ o: o.clone(), d: arm.aim.clone(), c, r: 0, next: 0, hit: new Set() }); arm.kick = 1.3; sound.play('pulse', o, c); fx.burst(o, arm.aim, 50, { speed: 4, spread: 0.6, life: 0.5, color: w.color, size: 0.006 }); fx.flash(o, w.color, 6); }
 }
-function snapLine(arm) { const o = muzzleAt(arm), line = arm.line, e = new V3(...line.end); sound.play('snap', o); fx.burst(e, line.hit.normal, 30, { speed: 1.8, spread: 0.8 }); fx.burst(o, new V3(0, 0.4, 0), 14, { speed: 1.2, spread: 0.8 }); line.dropped = true; release(arm); }
+function runWeapon(arm, dt) {
+  const w = weaponOf(arm), o = arm.g.muzzle(), fire = arm.active; arm.kick *= Math.exp(-dt * 10); let hum = 0;
+  if (fire) arm.charge += dt; const c = fire && w.id !== 'line' ? Math.min(1, arm.charge / 0.8) : 0;
+  if (fire && (w.id === 'bolt' || w.id === 'pulse')) { hum = c * 0.8; if (Math.random() < c * 0.8) fx.burst(o.clone().add(new V3().randomDirection().multiplyScalar(0.07)), new V3(), 1, { speed: 0.1, spread: 1, color: w.color, size: 0.004, life: 0.25, fall: 0 }); }
+  // Mirror beam: bounces off walls until it finds a target or runs out of power.
+  const beaming = fire && w.id === 'beam' && arm.energy > 0.02 && !arm.spent; if (fire && w.id === 'beam' && arm.energy <= 0.02) arm.spent = true; if (!fire) arm.spent = false; arm.energy = Math.min(1, Math.max(0, arm.energy + (beaming ? -dt / 5 : dt / 2.5))); arm.beam.visible = beaming;
+  if (beaming) {
+    hum = 0.75; const r = beamPath(o.toArray(), arm.aim.toArray(), cast, standing()), y = UP, puls = 1 + 0.25 * Math.sin(clock * 60);
+    for (let i = 0; i < 4; i++) { const on = i + 1 < r.points.length; for (const k of [0, 1]) { const m = arm.beam.children[i * 2 + k]; m.visible = on; if (!on) continue; const a = vec(r.points[i]), b = vec(r.points[i + 1]), v = b.clone().sub(a), l = v.length() || 1e-4; m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(y, v.divideScalar(l)); const t = (k ? 0.011 : 0.0032) * puls * (1 - i * 0.12); m.scale.set(t, l, t); } }
+    arm.trail += dt; if (arm.trail > 0.05) { arm.trail = 0; r.hits.forEach((h) => fx.burst(vec(h.at), vec(h.normal), 4, { speed: 1.4, spread: 0.8, color: w.color, life: 0.35 })); } arm.wave = (arm.wave || 0) + dt; if (arm.wave > 0.4) { arm.wave = 0; if (r.hits[0]) ripple.hit(vec(r.hits[0].at), w.color); }
+    if (r.struck >= 0) { const l = targets[r.struck]; l.heat += dt * 2.6; fx.burst(vec(l.at), new V3(), 2, { speed: 1, spread: 1, color: l.color, life: 0.3 }); if (l.heat > 1) shatter(l); }
+  }
+  if (arm.line) {
+    const line = arm.line; let pull = 0; if (line.state === 'set' && line.hit) { const d = o.distanceTo(vec(line.end)); if (line.hit.target) pull = line.pull || 0; else { line.slack = Math.min(line.slack ?? d, d + 0.02); pull = Math.max(0, d - line.slack) / 0.4; if (pull >= 1) { sound.play('snap', o); impact(vec(line.end), line.hit.normal, w.color, 0.2); line.dropped = true; line.release(); arm.line = null; pull = 0; } } line.tension = (line.tension || 0) + (Math.min(1, pull) - (line.tension || 0)) * (1 - Math.exp(-dt * 16)); line.vib = Math.max(line.vib || 0, line.tension * 0.35); } hum = Math.min(1, pull);
+  }
+  sound.tension(arm.side, hum); arm.g.animate(dt, clock, beaming ? 1 : c, arm.kick); arm.boot = Math.min(1, arm.boot + dt / 0.7); arm.g.trim.color.set(w.color).multiplyScalar(1 + arm.kick * 0.8 + (1 - arm.boot) * 2 * Math.abs(Math.sin(arm.boot * 20)));
+  // Shield: rides on the forearm, moves to the fist, flies, and comes back.
+  const s = arm.shield, m = arm.mesh; m.visible = arm.g.visible && (w.id === 'shield' || s.state !== 'worn'); if (!m.visible && s.state === 'worn') return;
+  const e = s.update(dt, arm.g.visible ? o.toArray() : null, cast, standing().filter(Boolean));
+  if (e.bounce) { const at = vec(e.bounce.at); impact(at, vec(e.bounce.normal), w.id === 'shield' ? w.color : 0xc6ff3d, 0.4); sound.play('bounce', at, e.bounce.count - 1); }
+  if (e.caught) { arm.kick = 0.9; sound.play('catch', o); fx.burst(o, UP, 24, { speed: 1, spread: 1, color: 0xc6ff3d }); fx.ring(o, arm.aim, 0.2, 0xc6ff3d, 0.3); }
+  if (s.state !== 'worn') {
+    m.position.set(...s.p); m.scale.setScalar(1); arm.spin += dt * 24; const v = vec(s.v).normalize(), n = UP.clone().addScaledVector(v, -UP.dot(v)); if (n.lengthSq() < 0.05) n.set(1, 0, 0); m.quaternion.setFromUnitVectors(new V3(0, 0, 1), n.normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), arm.spin));
+    fx.burst(m.position, new V3(), 2, { speed: 0.25, spread: 1, color: 0xc6ff3d, size: 0.005, life: 0.4, fall: 0.2 }); for (const l of targets) if (!l.away && vec(l.at).distanceTo(m.position) < 0.24) shatter(l);
+  } else {
+    const q = arm.g.quat, hold = arm.hold = (arm.hold || 0) + ((fire ? 1 : 0) - (arm.hold || 0)) * (1 - Math.exp(-dt * 14)), rest = arm.g.arm.localToWorld(new V3(0, 0.062, 0.1)), front = o.clone().addScaledVector(arm.aim, 0.06); m.position.copy(rest).lerp(front, hold); arm.spin += dt * (0.4 + hold * 9);
+    const flat = new THREE.Quaternion().copy(q).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), -Math.PI / 2)), face = new THREE.Quaternion().setFromUnitVectors(new V3(0, 0, 1), arm.aim); m.quaternion.copy(flat).slerp(face, hold).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), arm.spin)); m.scale.setScalar(0.55 + 0.75 * hold);
+  }
+}
 
 function simulate(dt) {
   clock += dt;
+  bolts = bolts.filter((b) => {
+    b.age += dt; let step = 15 * dt; const t = pickTarget(b.p, b.d, step + 0.15); if (t && vec(t.at).distanceTo(b.p) < step + 0.16) { shatter(t); if (b.c < 0.9) { scene.remove(b.m); return false; } }
+    const h = castFrom(b.p, b.d, step + 0.02); if (h) { impact(h.point, h.normal, 0xff2e88, 0.2 + b.c * 0.25); sound.play('stick', h.point); if (b.left-- > 0) { b.d.addScaledVector(h.normal, -2 * b.d.dot(h.normal)); b.p.copy(h.point).addScaledVector(h.normal, 0.02); step = 0; } else { scene.remove(b.m); return false; } }
+    b.p.addScaledVector(b.d, step); b.m.position.copy(b.p); b.m.quaternion.setFromUnitVectors(new V3(0, 0, -1), b.d); if (b.age > 2) { scene.remove(b.m); return false; } return true;
+  });
+  pulses = pulses.filter((p) => {
+    p.r += dt * 7; const reach = 2.2 + p.c * 2.2; if (p.r > p.next) { fx.ring(p.o.clone().addScaledVector(p.d, p.r), p.d, 0.12 + p.r * 0.45, 0xff8a1f, 0.4); p.next += 0.4; }
+    for (const l of targets) { if (l.away || p.hit.has(l)) continue; const to = vec(l.at).sub(p.o), d = to.length(); if (d < p.r && to.dot(p.d) / d > 0.8) { p.hit.add(l); if (p.c > 0.6) shatter(l); else { l.free = 2; l.v = to.normalize().multiplyScalar(4).toArray(); } } }
+    if (!p.wall) { const h = castFrom(p.o, p.d, reach); if (h && h.distance < p.r) { p.wall = true; impact(h.point, h.normal, 0xff8a1f, 0.7); ripple.hit(h.point, 0xff8a1f); } } return p.r < reach;
+  });
   for (const line of lines) {
-    const hand = line.held ? muzzleAt(line.arm).toArray() : null, target = line.hit?.target;
-    if (target && !line.held && line.state === 'set') line.dropped = true;   // letting go frees the lantern
-    const event = line.update(dt, hand ?? line.p[0], target ? target.at : null);
-    line.vib = (line.vib || 0) * Math.exp(-dt * 5);
-    if (event === 'stick') { const at = new V3(...line.end), n = line.hit.normal; line.vib = 1; line.grip = target ? gripPoints(n, 0.085, 0.045) : gripPoints(n, 0.11); fx.burst(at, n, 34, { speed: 1.6, spread: 0.9 }); fx.ring(at, n, target ? 0.24 : 0.32, 0xffc890); fx.flash(at.clone().addScaledVector(n, 0.1), 0xffb070, 2);
-      if (target) { sound.play('snag', at); target.glow = 1; } else { sound.play('stick', at); ripple.hit(at, lines.length % 2 ? PINK : LIME); patches.add2(line.end, line.hit.normal, line.held ? 0.2 : 0.32); } }
-    if (event === 'miss') line.dropped = true;
+    const hand = line.held ? line.arm.g.muzzle().toArray() : null, t = line.hit?.target; line.vib = (line.vib || 0) * Math.exp(-dt * 5); const e = line.update(dt, hand ?? line.p[0], t ? t.at : null);
+    if (e === 'stick') { const at = vec(line.end), n = line.hit.normal; line.vib = 1; line.grip = t ? gripPoints(n, 0.085, 0.045) : gripPoints(n, 0.11); impact(at, n, 0x4dffd8); sound.play('stick', at); if (!t) { patches.color = 0x4dffd8; patches.add2(line.end, n, 0.2); } } if (e === 'miss') line.dropped = true;
   }
   lines = lines.filter((l) => !l.done);
-  for (const l of lanterns) {
-    if (l.away) { l.away = Math.max(0, l.away - dt); l.size = 0; l.mesh.visible = false; if (!l.away) { l.p = [...l.home]; l.v = [0, 0, 0]; l.free = 0; } else continue; }
-    l.mesh.visible = true; l.size += (1 - l.size) * (1 - Math.exp(-dt * 6)); const line = lines.find((x) => x.held && x.state === 'set' && x.hit?.target === l);
-    l.update(dt, line && { hand: muzzleAt(line.arm).toArray(), rest: line.rest }); if (line && line.reel) line.rest = Math.max(0.3, line.rest - line.reel * dt);
-    if (line) { const d = new V3(...l.p).distanceTo(muzzleAt(line.arm)); line.pull = Math.min(1, Math.max(0, d - line.rest) * 7 + Math.hypot(...l.v) * 0.18); if (d < popAt) { burstLantern(l, line.arm); continue; } line.rest = Math.max(0.3, Math.min(line.rest, d + 0.02)); }   // slack is taken up
-    l.glow = Math.max(line ? 1 : 0, (l.glow || 0) * Math.exp(-dt * 3)); l.mesh.children[0].material.emissiveIntensity = (neon ? 0.08 : 0.42) + 0.06 * Math.sin(l.t * 5) + l.glow * 0.7; l.mesh.scale.setScalar(l.size); if (Math.hypot(...l.v) > 1.2) fx.burst(l.mesh.position, new V3(), 1, { speed: 0.25, spread: 1, color: l.color, size: 0.006, life: 0.7, fall: 0.4 });
-    l.mesh.position.set(...l.at); l.mesh.rotation.set(l.v[2] * 0.25, l.t * 0.2, -l.v[0] * 0.25);
+  for (const l of targets) {
+    if (l.away) { l.away = Math.max(0, l.away - dt); l.size = 0; l.mesh.visible = false; if (l.away) continue; l.p = [...l.home]; l.v = [0, 0, 0]; l.free = 0; }
+    l.mesh.visible = true; l.size += (1 - l.size) * (1 - Math.exp(-dt * 6)); const line = lines.find((x) => x.held && x.state === 'set' && x.hit?.target === l), o = line?.arm.g.muzzle(); l.update(dt, line && { hand: o.toArray(), rest: line.rest });
+    if (line) { if (wall.visible) line.rest = Math.max(0.3, line.rest - 1.1 * dt); const d = vec(l.p).distanceTo(o); line.pull = Math.min(1, Math.max(0, d - line.rest) * 7 + Math.hypot(...l.v) * 0.18); if (d < (wall.visible ? 0.72 : 0.38)) { line.release(); line.dropped = true; line.grip = null; line.arm.line = null; shatter(l); continue; } line.rest = Math.max(0.3, Math.min(line.rest, d + 0.02)); }
+    l.heat = Math.max(0, l.heat - dt * 0.7); l.mesh.children[0].material.emissiveIntensity = 0.1 + 0.05 * Math.sin(l.t * 5) + l.heat * 1.5; l.mesh.position.set(...l.at); l.mesh.rotation.set(l.t * 0.3, l.t * 0.4, 0); l.mesh.scale.setScalar(l.size * (1 + l.heat * 0.25 * Math.sin(clock * 50)));
   }
-  for (const arm of Object.values(arms)) {
-    const line = arm.line; let pull = 0;
-    if (line?.state === 'set' && line.hit) {
-      if (line.hit.target) pull = line.pull || 0; else { const d = muzzleAt(arm).distanceTo(new V3(...line.end)); line.slack = Math.min(line.slack ?? d, d + 0.02); pull = Math.min(1, Math.max(0, d - line.slack) / 0.4); if (pull >= 1) { snapLine(arm); pull = 0; } }
-      line.tension = (line.tension || 0) + (pull - (line.tension || 0)) * (1 - Math.exp(-dt * 16)); line.vib = Math.max(line.vib || 0, line.tension * 0.35);
-    }
-    sound.tension(arm.side, pull);
-    arm.boot = Math.min(1, arm.boot + dt / 0.9); const b = arm.boot, pop = b >= 1 ? 1 : 1 - (1 - b) ** 3 * Math.cos(b * 9); arm.body.scale.set(arm.flip, 1, 1).multiplyScalar(Math.max(0.01, pop)); if (b < 1) arm.spin += dt * 40 * (1 - b);
-    arm.lamp.emissiveIntensity = 0.5 + 1.3 * arm.silkLeft + arm.kick * 7 + pull * 5 + (1 - b) * 6 * Math.abs(Math.sin(b * 12)); const click = Math.floor(arm.spin / 1.1); if (click !== arm.tick) { arm.tick = click; if (arm.mount.visible) sound.play('click', arm.mount.position); }
-    arm.kick *= Math.exp(-dt * 11); const flying = arm.line?.state === 'flying'; arm.spin += (flying ? 45 : arm.slide > 0.02 ? -30 : 0) * dt; arm.spool.rotation.x = -arm.spin;
-    if (arm.mag.loaded && arm.mag.shots < 1 && !arm.line && arm.mount.visible) { arm.spent = (arm.spent || 0) + dt; if (arm.spent > 0.25) { eject(arm); arm.spent = 0; } }
-    arm.silkLeft += (arm.mag.shots / SHOTS - arm.silkLeft) * (1 - Math.exp(-dt * 6)); arm.bottle.visible = arm.mag.loaded; arm.slide *= Math.exp(-dt * 13); arm.bottle.position.copy(arm.home); arm.bottle.position.x -= arm.slide * 0.022; arm.bottle.position.y += arm.slide * 0.008;
-    arm.warn *= Math.exp(-dt * 4); arm.lamp.emissive.set(arm.mag.empty ? 0xff2a18 : glow); if (arm.mag.empty) arm.lamp.emissiveIntensity = 1.2 + 1.2 * Math.sin(clock * 5) + arm.warn * 5; const s = 0.55 + 0.45 * arm.silkLeft; arm.silk.scale.set(1, s, s); arm.nozzle.position.z = arm.nozzleZ + arm.kick * 0.005;   // recoil
-    arm.needle.rotation.y += ((b < 0.6 ? -2.2 : 2.2 - 4.4 * arm.silkLeft) - arm.needle.rotation.y) * (1 - Math.exp(-dt * 8));   // gauge shows line left
-  }
-  ripple.animate(dt); patches.animate(dt); fx.animate(dt); shells.animate(dt); belt.animate(dt, clock, Object.values(arms).some((a) => a.mount.visible && a.mag.empty)); batch.draw(lines, clock);
+  batch.base.set(0x4dffd8); for (const arm of Object.values(arms)) if (arm.g.visible || arm.shield.state !== 'worn') runWeapon(arm, dt); ripple.animate(dt); patches.animate(dt); fx.animate(dt); batch.draw(lines, clock);
 }
+function place(arm, joints) { arm.g.quat = arm.pose.quaternion; arm.g.arm.position.copy(arm.pose.position); arm.g.arm.quaternion.copy(arm.pose.quaternion); arm.g.wear(joints, arm.side); }
 
 /* ---------- headset ---------- */
 for (const i of [0, 1]) { const h = renderer.xr.getHand(i); scene.add(h); h.addEventListener('connected', (e) => { if (e.data.hand) hands[e.data.handedness] = h; }); h.addEventListener('disconnected', () => { for (const k in hands) if (hands[k] === h) delete hands[k]; }); }
 const joint = (h, n) => { const j = h?.joints?.[n]; return j?.visible && h.joints.wrist?.visible ? j.position : null; };
-const M = () => new THREE.Matrix4(), wearing = (s) => { const w = $('wrist').value; return w === 'both' || w === s; };
-function carryMount(arm, wristM, other) {
-  const i = joint(other, 'index-finger-tip'), t = joint(other, 'thumb-tip'); const gap = i && t ? i.distanceTo(t) : 1;
-  if (gap > (arm.carry ? 0.035 : 0.02)) { if (arm.carry) { prefs.set('fit-' + arm.side, arm.fit); arm.carry = null; } return; }
-  const hm = M().compose(i.clone().lerp(t, 0.5), other.joints.wrist.quaternion, one); if (!arm.carry) { if (i.distanceTo(arm.mount.position) > 0.1) return; arm.carry = hm.clone().invert().multiply(M().compose(arm.mount.position, arm.mount.quaternion, one)); }
-  const p = new V3(), q = new THREE.Quaternion(); wristM.clone().invert().multiply(hm).multiply(arm.carry).decompose(p, q, new V3()); arm.fit = { p: p.toArray(), q: q.toArray() };
-}
 let placed = false, started = 0;
 function headset(now, dt, frame) {
-  if (frame) room.update(frame, renderer.xr.getReferenceSpace());
-  const head = renderer.xr.getCamera(), hp = new V3().setFromMatrixPosition(head.matrixWorld), fwd = new V3(0, 0, -1).transformDirection(head.matrixWorld); started ||= now; sound.listen(hp, fwd); dim.position.copy(hp); dim.visible = true; dim.material.opacity += ((fitting ? 0 : +$('mood').value) - dim.material.opacity) * (1 - Math.exp(-dt * 2));
-  if (!placed && !fitting && now - started > 700 && hp.lengthSq() > 0) { placed = true; const y = Math.max(0.9, hp.y); hangLanterns(hp, Math.atan2(-fwd.x, -fwd.z), [[-0.75, 1.7, y - 0.1], [-0.35, 2.1, y + 0.25], [0, 1.8, y - 0.35], [0.35, 2.1, y + 0.1], [0.75, 1.7, y - 0.2]]); }
-  belt.visible = !fitting; belt.follow(dt, hp, fwd); if (!fitting) for (const arm of Object.values(arms)) handleCartridges(arm, joint(hands[arm.side], 'index-finger-tip'), joint(hands[arm.side], 'thumb-tip'), arms[arm.side === 'left' ? 'right' : 'left']);
+  if (frame) room.update(frame, renderer.xr.getReferenceSpace()); const head = renderer.xr.getCamera(), hp = new V3().setFromMatrixPosition(head.matrixWorld), fwd = new V3(0, 0, -1).transformDirection(head.matrixWorld); started ||= now; sound.listen(hp, fwd); dim.position.copy(hp); dim.visible = true; dim.material.opacity += (+$('mood').value - dim.material.opacity) * (1 - Math.exp(-dt * 2)); if (!room.scanned) centre.lerp(hp, 1 - Math.exp(-dt));
+  if (!placed && now - started > 700 && hp.lengthSq() > 0) { placed = true; centre.copy(hp); const y = Math.max(0.9, hp.y); hangTargets(hp, Math.atan2(-fwd.x, -fwd.z), [[-0.8, 1.6, y - 0.1], [-0.4, 2, y + 0.25], [0, 1.8, y - 0.3], [0.4, 2, y + 0.1], [0.8, 1.6, y - 0.2], [Math.PI, 1.7, y]]); }
   for (const arm of Object.values(arms)) {
-    const h = hands[arm.side], on = wearing(arm.side), held = arm.pose.update(now, dt, h?.joints?.wrist) && on; arm.mount.visible = held; arm.occ.visible = true; arm.occ.update(h, held, held ? arm.pose : null); arm.dot.visible = false;
-    if (!held) { release(arm); arm.was = null; continue; }
-    if (!arm.was) { arm.was = true; arm.boot = 0; sound.play('boot', arm.pose.position); }
-    const wm = M().compose(arm.pose.position, arm.pose.quaternion, one); if (fitting) carryMount(arm, wm, hands[arm.side === 'left' ? 'right' : 'left']);
-    wm.clone().multiply(M().compose(new V3(...arm.fit.p), new THREE.Quaternion(...arm.fit.q), one)).decompose(arm.mount.position, arm.mount.quaternion, arm.mount.scale); if (fitting) continue;
-    // Aim is mostly the way the hand points, steadied by the line from shoulder to wrist.
-    const side = new V3().crossVectors(fwd, new V3(0, 1, 0)).normalize(), shoulder = hp.clone().addScaledVector(side, arm.side === 'left' ? -0.17 : 0.17); shoulder.y -= 0.22;
-    const want = new V3(0, 0, -1).applyQuaternion(arm.pose.quaternion).multiplyScalar(0.55).add(arm.pose.position.clone().sub(shoulder).normalize().multiplyScalar(0.45)).normalize(); arm.aim.lerp(want, 1 - Math.exp(-dt * 14)).normalize();
-    const g = arm.gesture.update(now, (n) => { const j = joint(h, n); return j && j.toArray(); }); if (g === 'fire') fire(arm, arm.aim.clone()); if (g === 'release') release(arm);
-    if (arm.gesture.ready && !arm.line && arm.aim.dot(fwd) > 0.4) { const o = muzzleAt(arm), hit = findHit(o, arm.aim); if (hit) { arm.dot.visible = true; arm.dot.position.set(...hit.point).addScaledVector(hit.normal, hit.target ? 0.13 : 0.006); arm.dot.quaternion.setFromUnitVectors(new V3(0, 0, 1), hit.normal); arm.dot.material.color.set(hit.target ? 0xffffff : 0xe8792a); arm.dot.scale.setScalar((hit.target ? 1.5 + 0.2 * Math.sin(clock * 9) : 1) * Math.max(1, o.distanceTo(arm.dot.position))); } }
+    const h = hands[arm.side], other = hands[arm.side === 'left' ? 'right' : 'left'], held = arm.pose.update(now, dt, h?.joints?.wrist); arm.g.visible = held; arm.occ.visible = true; arm.occ.update(h, held, held ? arm.pose : null); arm.dot.visible = false; if (!held) { release(arm, true); arm.worn = false; arm.wheel.visible = arm.wheel.shown = false; continue; }
+    place(arm, h?.joints); if (!arm.worn) { arm.worn = true; arm.boot = 0; sound.play('boot', arm.pose.position); }
+    const side = new V3().crossVectors(fwd, UP).normalize(), shoulder = hp.clone().addScaledVector(side, arm.side === 'left' ? -0.17 : 0.17); shoulder.y -= 0.22; const want = new V3(0, 0, -1).applyQuaternion(arm.pose.quaternion).multiplyScalar(0.55).add(arm.pose.position.clone().sub(shoulder).normalize().multiplyScalar(0.45)).normalize(); arm.aim.lerp(want, 1 - Math.exp(-dt * 14)).normalize(); if (h?.joints?.wrist?.visible) arm.swing.push(now, h.joints.wrist.position.toArray());
+    // Touch the gem with the other hand to open the wheel, then touch a weapon.
+    const finger = joint(other, 'index-finger-tip'), gem = arm.g.gemAt(), near = !!finger && finger.distanceTo(gem) < 0.03; if (near && !arm.touch) { arm.wheel.toggle(); sound.play('open', gem); } arm.touch = near || (arm.touch && !!finger && finger.distanceTo(gem) < 0.05); const pick = arm.wheel.update(dt, gem, hp, near ? null : finger, arm.weapon); if (pick >= 0) { choose(arm, pick); arm.wheel.toggle(false); }
+    const busy = arm.wheel.shown || (finger && arms[arm.side === 'left' ? 'right' : 'left'].wheel.shown), f = arm.fist.update(now, (n) => { const j = joint(h, n); return j && j.toArray(); }); if (f === 'close' && !busy && arm.aim.dot(fwd) > -0.2) grip(arm); if (f === 'open') release(arm);
+    if (!arm.active && !busy && arm.aim.dot(fwd) > 0.4) { const o = arm.g.muzzle(), hit = castFrom(o, arm.aim, 9, 0.12), t = pickTarget(o, arm.aim, hit?.distance ?? 9); if (t || hit) { arm.dot.visible = true; const n = t ? arm.aim.clone().negate() : hit.normal; arm.dot.position.copy(t ? vec(t.at) : hit.point).addScaledVector(n, t ? 0.15 : 0.008); arm.dot.quaternion.setFromUnitVectors(new V3(0, 0, 1), n); arm.dot.rotateZ(clock); arm.dot.scale.setScalar((t ? 1.7 : 1) * Math.max(1, o.distanceTo(arm.dot.position))); } }
   }
 }
-async function start(fit) {
-  sound.unlock(); fitting = fit;
-  try {
-    const session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local-floor', 'hand-tracking'], optionalFeatures: ['plane-detection', 'mesh-detection'] });
-    stopPreview(); popAt = 0.38; dim.material.opacity = 0; for (const a of Object.values(arms)) { a.was = null; a.mag.insert(SHOTS); } belt.reset(); placed = false; started = 0; session.addEventListener('end', () => { room.clear2(); preview(); say('Welcome back.'); }); await renderer.xr.setSession(session); say(fit ? 'Pinch a launcher with your other hand to move it.' : 'Running in the headset.');
-  } catch (e) { say(`The headset did not start: ${e.message} Check that hand tracking is on in the Quest settings and allowed for this site.`); }
-}
-$('enter').onclick = () => start(false); $('fit').onclick = () => start(true); $('resetfit').onclick = () => { for (const a of Object.values(arms)) { a.fit = FIT; prefs.set('fit-' + a.side, FIT); } say('Fit reset.'); };
-const demo = arms.right, wall = new THREE.Group(); scene.add(wall);
-wall.add(new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshStandardMaterial({ color: 0x39434a, roughness: 1 }))); wall.children[0].position.set(0, 1.5, -2.2);
-const wallPlain = wall.children[0].material, wallNeon = new THREE.MeshStandardMaterial({ color: 0x120b22, roughness: 0.9 }), lattice = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), ripple.material); lattice.position.set(0, 1.5, -2.195); wall.add(lattice);
-const arm3 = new THREE.Mesh(new THREE.CapsuleGeometry(1, 6, 12, 48).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc9b8a4, roughness: 0.95 })); arm3.scale.set(0.0302, 0.0238, 0.03); arm3.position.z = 0.05;
-// Neon turns webs, targets, belt and room into light; Classic is silk and paper lanterns.
-function setLook(name) {
-  neon = name !== 'classic'; document.body.dataset.look = neon ? 'neon' : 'classic'; batch.neon = patches.neon = neon; batch.base.set(neon ? PINK : 0xf2f7ff); batch.pulse.set(neon ? 0xf4ffd0 : 0xffffff); batch.hot.set(neon ? LIME : 0xff8a2b); patches.color = neon ? 0xff5fa6 : 0xf6fbff; room.paint(neon ? ripple.material : null); wall.children[0].material = neon ? wallNeon : wallPlain; wall.children[1].visible = neon;
-  arm3.material.color.set(neon ? 0x1a1230 : 0xc9b8a4);
-}
-$('look').value = prefs.get('look', 'neon'); setLook($('look').value);
-$('look').onchange = () => { if (renderer.xr.isPresenting) return; prefs.set('look', $('look').value); setLook($('look').value); dress($('design').value); preview(); };
-const chosen = prefs.get('design2', 'glasswire'); $('design').value = DESIGNS[chosen] ? chosen : 'glasswire'; dress($('design').value);
-$('design').onchange = () => { if (renderer.xr.isPresenting) return; prefs.set('design2', $('design').value); lines = []; for (const a of Object.values(arms)) { a.line = null; a.mag.insert(SHOTS); } dress($('design').value); };
-$('mood').value = prefs.get('mood2', '0.65'); $('mood').onchange = () => prefs.set('mood2', $('mood').value);
-$('wrist').value = prefs.get('wrist', 'both'); $('wrist').onchange = () => prefs.set('wrist', $('wrist').value);
+function clearAll() { for (const a of Object.values(arms)) { release(a, true); a.g.visible = a.occ.visible = a.dot.visible = a.beam.visible = a.mesh.visible = false; a.wheel.shown = a.wheel.visible = false; a.shield.state = 'worn'; a.worn = false; a.pose = new WristPose(); a.fist = new Fist(); } bolts.forEach((b) => scene.remove(b.m)); bolts = []; pulses = []; lines = []; targets.forEach((l) => scene.remove(l.mesh)); targets = []; score = 0; $('score').textContent = ''; }
+$('enter').onclick = async () => {
+  sound.unlock();
+  try { const session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local-floor', 'hand-tracking'], optionalFeatures: ['plane-detection', 'mesh-detection'] }); clearAll(); wall.visible = false; demo.occ.skin(null); placed = false; started = 0; dim.material.opacity = 0; session.addEventListener('end', () => { room.clear2(); preview(); say('Welcome back.'); }); await renderer.xr.setSession(session); say('Running in the headset.'); }
+  catch (e) { say(`The headset did not start: ${e.message} Check that hand tracking is on in the Quest settings and allowed for this site.`); }
+};
 
-/* ---------- on-screen preview ---------- */
-let down = false;
-function preview() {
-  popAt = 0.72; dim.visible = false; sound.listen(new V3(0, 1.4, 0), new V3(0, 0, -1)); demo.boot = 0; lines = []; for (const a of Object.values(arms)) { a.line = null; a.mount.visible = a === demo; a.occ.visible = a.dot.visible = false; a.mag.insert(SHOTS); a.loader.held = null; if (a.carry3) a.carry3.visible = false; } belt.visible = false;
-  wall.visible = true; demo.mount.add(arm3); demo.mount.position.set(0.1, 1.16, -0.45); demo.mount.quaternion.setFromEuler(new THREE.Euler(0.12, 0.22, 0)); camera.position.set(0, 1.4, 0); camera.lookAt(0, 1.33, -1);
-  hangLanterns(new V3(0, 0, 0), 0, [[0.32, 1.5, 1.62], [-0.02, 1.7, 1.75], [-0.3, 1.45, 1.5]]); resize();
+/* ---------- on-screen preview, with a pretend hand ---------- */
+const demo = arms.right, wall = new THREE.Group(); scene.add(wall); wall.add(new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshStandardMaterial({ color: 0x120b22, roughness: 0.9 })), new THREE.Mesh(new THREE.PlaneGeometry(9, 5), ripple.material)); wall.children.forEach((m, i) => m.position.set(0, 1.5, -2.2 + i * 0.005));
+let curl = 0, press = null; const fake = {};
+function fakeHand(w, q, c) {
+  const set = (n, p, rot, r) => { const j = fake[n] ??= { position: new V3(), quaternion: new THREE.Quaternion(), visible: true }; j.jointRadius = r; j.position.copy(p).applyQuaternion(q).add(w); j.quaternion.copy(q).multiply(rot); }, turn = (a, y = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(a, y, 0, 'YXZ')); set('wrist', new V3(), turn(0), 0.022);
+  [['index', -0.026, 0.09, 0], ['middle', -0.005, 0.094, 0.004], ['ring', 0.015, 0.088, 0], ['pinky', 0.033, 0.078, -0.012]].forEach(([f, x, z, k]) => { let p = new V3(x * 0.7, -0.002, -0.03), a = 0; set(`${f}-finger-metacarpal`, p, turn(0), 0.011); p = new V3(x, 0, -z); ['phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip'].forEach((b, i) => { if (i < 3) a -= c * [1.35, 1.6, 1.0][i] + 0.06; const rot = turn(a); set(`${f}-finger-${b}`, p, rot, [0.0105, 0.0095, 0.0085, 0.0075][i]); p = p.clone().add(new V3(0, 0, -[0.044, 0.027, 0.022, 0][i] - k * 0.6).applyQuaternion(rot)); }); });
+  let p = new V3(-0.022, -0.012, -0.028); [['metacarpal', 0.044, 0.75], ['phalanx-proximal', 0.034, 0.55 - c * 0.7], ['phalanx-distal', 0.026, 0.4 - c * 1.4], ['tip', 0, 0.4 - c * 1.4]].forEach(([b, l, y], i) => { const rot = turn(-0.25 - c * 0.35, y); set(`thumb-${b}`, p, rot, [0.013, 0.0115, 0.0105, 0.009][i]); p = p.clone().add(new V3(0, 0, -l).applyQuaternion(rot)); }); return fake;
 }
-function stopPreview() { release(demo); lines = []; wall.visible = false; demo.mount.remove(arm3); demo.mount.visible = false; lanterns.forEach((l) => scene.remove(l.mesh)); lanterns = []; }
-function shootAt(x, y) {
-  const r = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), camera); let to = ray.ray.intersectPlane(new THREE.Plane(new V3(0, 0, 1), 2.2), new V3()); if (!to) return;
-  for (const l of lanterns) if (!l.away && ray.ray.distanceToPoint(new V3(...l.at)) < 0.12) to = new V3(...l.at);
-  demo.mount.lookAt(demo.mount.position.clone().multiplyScalar(2).sub(to)); const o = muzzleAt(demo), dir = to.clone().sub(o).normalize(), saved = room.hit; room.hit = () => { const t = (-2.2 - o.z) / dir.z; return { distance: t, point: o.clone().addScaledVector(dir, t), normal: new V3(0, 0, 1) }; }; fire(demo, dir); room.hit = saved; if (demo.line) demo.line.reel = 1.1;
+const look = new V3(0, 1.45, -2.2), eased = look.clone();
+function drivePreview(now, dt) {
+  curl += ((press ? 1 : 0) - curl) * (1 - Math.exp(-dt * 16)); eased.lerp(look, 1 - Math.exp(-dt * 12)); const w = new V3(0.13, 1.2, -0.5), m = new THREE.Matrix4().lookAt(w, eased, UP), q = new THREE.Quaternion().setFromRotationMatrix(m).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.25))); fakeHand(w, q, curl); demo.pose.update(now, dt, fake.wrist); demo.g.visible = true; place(demo, fake); demo.occ.visible = true; demo.occ.update({ joints: fake }, true, demo.pose); demo.aim.copy(eased).sub(demo.g.muzzle()).normalize();
 }
-const cv = renderer.domElement; cv.onpointerdown = (e) => { if (renderer.xr.isPresenting) return; sound.unlock(); down = true; cv.setPointerCapture(e.pointerId); shootAt(e.clientX, e.clientY); }; cv.onpointerup = cv.onpointercancel = () => { if (down) release(demo); down = false; };
-$('reload').onclick = () => { sound.unlock(); if (renderer.xr.isPresenting) return; release(demo); if (demo.mag.loaded) eject(demo); demo.spent = 0; setTimeout(() => { if (!renderer.xr.isPresenting) { demo.mag.insert(SHOTS); loaded(demo); } }, 550); };
-$('shoot').onclick = () => { sound.unlock(); const r = cv.getBoundingClientRect(), up = lanterns.filter((l) => !l.away), v = new V3(...(up[(Math.random() * up.length) | 0] ?? { at: [0, 1.7, -2] }).at).project(camera); shootAt(r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height); setTimeout(() => release(demo), 1500); };
-function resize() { if (renderer.xr.isPresenting) return; const { clientWidth: w, clientHeight: h } = $('stage'); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 56 : 44; camera.updateProjectionMatrix(); } new ResizeObserver(resize).observe($('stage'));
+function preview() { clearAll(); wall.visible = true; dim.visible = false; demo.occ.skin(0x5a4a78); demo.boot = 0; centre.set(0, 1.4, 0); camera.position.set(0, 1.42, 0); camera.lookAt(0, 1.36, -1); sound.listen(new V3(0, 1.4, 0), new V3(0, 0, -1)); hangTargets(new V3(), 0, [[0.32, 1.5, 1.66], [0, 1.75, 1.78], [-0.32, 1.5, 1.62]]); resize(); }
+const cv = renderer.domElement, aimAt = (e) => { const r = cv.getBoundingClientRect(), ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), camera); for (const l of targets) if (!l.away && ray.ray.distanceToPoint(vec(l.at)) < 0.13) { look.set(...l.at); return; } ray.ray.intersectPlane(new THREE.Plane(new V3(0, 0, 1), 2.2), look); };
+cv.onpointermove = (e) => { if (!renderer.xr.isPresenting) aimAt(e); }; cv.onpointerdown = (e) => { if (renderer.xr.isPresenting) return; sound.unlock(); aimAt(e); eased.copy(look); demo.aim.copy(eased).sub(demo.g.muzzle()).normalize(); cv.setPointerCapture(e.pointerId); press = true; grip(demo); }; cv.onpointerup = cv.onpointercancel = () => { if (!press) return; press = null; demo.swing = new Swing(); release(demo); };
+function resize() { if (renderer.xr.isPresenting) return; const { clientWidth: w, clientHeight: h } = $('stage'); renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 54 : 44; camera.updateProjectionMatrix(); } new ResizeObserver(resize).observe($('stage'));
 
-let last = 0; renderer.setAnimationLoop((time, frame) => { const dt = Math.min(0.033, (time - last) / 1000 || 0.016); last = time; if (renderer.xr.isPresenting) headset(performance.now(), dt, frame); simulate(dt); renderer.render(scene, camera); });
-preview(); const ar = await navigator.xr?.isSessionSupported('immersive-ar').catch(() => false); $('enter').disabled = $('fit').disabled = !ar; say(ar ? 'Ready.' : 'This is a preview. Open this page in the Quest browser to wear it.');
-if (new URLSearchParams(location.search).has('debug')) window.app = { get belt() { return belt; }, shells, V3, arms, hands, room, get lines() { return lines; }, get lanterns() { return lanterns; }, renderer };
+/* ---------- page ---------- */
+for (const side of ['left', 'right']) { const el = $('w-' + side); el.replaceChildren(...WEAPONS.map((w) => new Option(w.name, w.id))); const saved = WEAPONS.findIndex((w) => w.id === prefs.get('weapon-' + side, side === 'right' ? 'shield' : 'bolt')); choose(arms[side], Math.max(0, saved), true); el.onchange = () => { sound.unlock(); choose(arms[side], WEAPONS.findIndex((w) => w.id === el.value), side === 'left'); tryTip(); }; }
+const tryTip = () => { $('tip').textContent = weaponOf(demo).tip; document.querySelectorAll('[data-w]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.w === weaponOf(demo).id)); };
+$('pick').replaceChildren(...WEAPONS.map((w, i) => { const b = document.createElement('button'); b.dataset.w = w.id; b.textContent = w.name; b.style.setProperty('--c', '#' + new THREE.Color(w.color).getHexString()); b.onclick = () => { sound.unlock(); choose(demo, i); tryTip(); }; return b; })); tryTip();
+for (const [id, d] of [['mood', '0.65'], ['size', '1']]) { $(id).value = prefs.get(id, d); } const resizeArms = () => { for (const a of Object.values(arms)) a.g.size = +$('size').value; }; resizeArms(); $('mood').onchange = () => prefs.set('mood', $('mood').value); $('size').onchange = () => { prefs.set('size', $('size').value); resizeArms(); };
+let last = 0; preview(); renderer.setAnimationLoop((time, frame) => { const dt = Math.min(0.033, (time - last) / 1000 || 0.016), now = performance.now(); last = time; if (renderer.xr.isPresenting) headset(now, dt, frame); else drivePreview(now, dt); simulate(dt); renderer.render(scene, camera); });
+const ar = await navigator.xr?.isSessionSupported('immersive-ar').catch(() => false); $('enter').disabled = !ar; say(ar ? 'Ready.' : 'This is a preview. Open this page in the Quest browser to wear them.');
+if (new URLSearchParams(location.search).has('debug')) window.app = { arms, hands, room, V3, choose, WEAPONS, get targets() { return targets; }, get bolts() { return bolts; }, get score() { return score; }, renderer };
